@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block title %}{{ c.email }}{% endblock %}
+{% block crumbs %}<a href="/contacts">Contacts</a> / {{ c.email }}{% endblock %}
+{% block content %}
+<div class="mb-5 flex flex-wrap items-start justify-between gap-3">
+  <div><h1 class="break-all">{{ c.email }}</h1>
+    <div class="mt-2 flex flex-wrap gap-1">{% if c.verified %}<span class="badge-green">Verified source</span>{% else %}<span class="badge-amber">Unverified — sending disabled</span>{% endif %}
+      {% if c.do_not_contact %}<span class="badge-red">Do not contact</span>{% endif %}{% if c.hard_bounced %}<span class="badge-red">Hard bounced</span>{% endif %}{% if c.invalid %}<span class="badge-red">Invalid</span>{% endif %}</div></div>
+  <a href="/applications/new?contact_id={{ c.id }}" class="btn-primary {% if c.do_not_contact or c.hard_bounced or c.invalid %}pointer-events-none opacity-50{% endif %}">New application email</a>
+</div>
+<div class="grid gap-6 lg:grid-cols-3">
+  <div class="space-y-6 lg:col-span-2">
+    <form method="post" action="/contacts/{{ c.id }}" class="card card-body grid gap-3 sm:grid-cols-2">
+      <input type="hidden" name="csrf_token" value="{{ csrf }}"><input type="hidden" name="action" value="save">
+      <div><label class="label" for="name">Name</label><input class="input" id="name" name="name" value="{{ c.name }}"></div>
+      <div><label class="label" for="company">Company</label><input class="input" id="company" name="company" value="{{ c.company }}"></div>
+      <div><label class="label" for="title">Title</label><input class="input" id="title" name="title" value="{{ c.title }}"></div>
+      <div class="sm:col-span-2"><label class="label" for="notes">Notes</label><textarea class="textarea" id="notes" name="notes" rows="2">{{ c.notes }}</textarea></div>
+      <div class="sm:col-span-2"><button class="btn-primary">Save</button></div>
+    </form>
+    <section class="card"><div class="card-header"><h2>Email history</h2></div>
+      <ul class="divide-y divide-slate-100 text-sm">{% for d in drafts %}<li class="flex justify-between gap-2 px-5 py-2.5"><a href="/drafts/{{ d.id }}">{{ d.subject }}</a><span><span class="{{ d.status | badge }}">{{ d.status }}</span> <span class="text-xs text-slate-500">{{ d.updated_at | localdate }}</span></span></li>{% else %}<li class="px-5 py-3 text-slate-500">No emails to this contact.</li>{% endfor %}</ul></section>
+  </div>
+  <div class="space-y-6">
+    <section class="card"><div class="card-header"><h2>Provenance</h2></div>
+      <div class="card-body space-y-3 text-sm">
+        <dl class="kv"><dt>Source</dt><dd>{{ c.source_type }}</dd><dt>URL</dt><dd>{% if c.source_url %}<a href="{{ c.source_url }}" target="_blank" rel="noopener noreferrer" class="break-all">{{ c.source_url }}</a>{% else %}Not recorded{% endif %}</dd>
+          <dt>Found</dt><dd>{{ c.discovered_at | localdt }}</dd><dt>Note</dt><dd>{{ c.verified_note or "—" }}</dd><dt>MX check</dt><dd>{{ c.mx_status.replace('_', ' ') }}</dd></dl>
+        {% if not c.verified %}
+        <form method="post" action="/contacts/{{ c.id }}" class="space-y-2 border-t border-slate-100 pt-3"><input type="hidden" name="csrf_token" value="{{ csrf }}"><input type="hidden" name="action" value="verify">
+          <label class="label" for="source_url">Public page where this address is published</label><input class="input" id="source_url" name="source_url" type="url" value="{{ c.source_url }}" required placeholder="https://">
+          <input class="input" name="verified_note" placeholder="Note (optional)" aria-label="Verification note">
+          <button class="btn-secondary w-full">Record provenance &amp; mark verified</button></form>
+        {% else %}
+        <form method="post" action="/contacts/{{ c.id }}"><input type="hidden" name="csrf_token" value="{{ csrf }}"><input type="hidden" name="action" value="unverify"><button class="btn-ghost btn-sm">Mark unverified</button></form>
+        {% endif %}
+        <form method="post" action="/contacts/{{ c.id }}"><input type="hidden" name="csrf_token" value="{{ csrf }}"><input type="hidden" name="action" value="mx"><button class="btn-ghost btn-sm">Run DNS/MX check</button>
+          <p class="help">Domain-level signal only; it does not prove the mailbox exists.</p></form>
+      </div></section>
+    <section class="card"><div class="card-header"><h2>Suppression</h2></div>
+      <div class="card-body space-y-3 text-sm">
+        {% if c.do_not_contact %}
+        <p>Reason: {{ c.dnc_reason }}</p>
+        <form method="post" action="/contacts/{{ c.id }}" data-confirm="Only remove do-not-contact if the person agreed to be contacted again."><input type="hidden" name="csrf_token" value="{{ csrf }}"><input type="hidden" name="action" value="undnc"><button class="btn-secondary btn-sm">Remove do-not-contact</button></form>
+        {% else %}
+        <form method="post" action="/contacts/{{ c.id }}" class="space-y-2"><input type="hidden" name="csrf_token" value="{{ csrf }}"><input type="hidden" name="action" value="dnc">
+          <input class="input" name="dnc_reason" placeholder="Reason (e.g. asked not to be contacted)" aria-label="Reason"><button class="btn-danger btn-sm">Mark do-not-contact</button></form>
+        {% endif %}
+        <form method="post" action="/contacts/{{ c.id }}"><input type="hidden" name="csrf_token" value="{{ csrf }}"><input type="hidden" name="action" value="invalid"><button class="btn-ghost btn-sm">{{ "Unmark" if c.invalid else "Mark" }} invalid</button></form>
+        {% if c.hard_bounced %}<form method="post" action="/contacts/{{ c.id }}"><input type="hidden" name="csrf_token" value="{{ csrf }}"><input type="hidden" name="action" value="clear_bounce"><button class="btn-ghost btn-sm">Clear bounce flag (if misclassified)</button></form>{% endif %}
+        <form method="post" action="/contacts/{{ c.id }}/delete" data-confirm="Delete this contact?"><input type="hidden" name="csrf_token" value="{{ csrf }}"><button class="btn-ghost btn-sm text-red-700">Delete contact</button></form>
+      </div></section>
+  </div>
+</div>
+{% endblock %}

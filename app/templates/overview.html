@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% from "macros.html" import icon, empty, tip %}
+{% block title %}Overview{% endblock %}
+{% block crumbs %}Overview{% endblock %}
+{% block content %}
+<div class="mb-6 flex flex-wrap items-end justify-between gap-3">
+  <div>
+    <h1>{% if profile.full_name %}Hello, {{ profile.full_name.split()[0] }}{% else %}Welcome to ApplyFlow{% endif %}</h1>
+    <p class="mt-1 text-sm text-slate-500">Review new leads, apply on official sites, and send only the emails you approve.</p>
+  </div>
+  <form method="post" action="/jobs/discover"><input type="hidden" name="csrf_token" value="{{ csrf }}">
+    <button class="btn-primary">{{ icon("refresh", "h-4 w-4") }} Run discovery now</button></form>
+</div>
+
+{% set done = checklist | selectattr(1) | list | length %}
+{% if done < checklist | length %}
+<div class="card mb-6">
+  <div class="card-header"><h2>Get set up</h2><span class="text-xs text-slate-500">{{ done }} of {{ checklist | length }} done</span></div>
+  <ul class="divide-y divide-slate-100">
+    {% for label, ok, href in checklist %}
+    <li class="flex items-center gap-3 px-5 py-3 text-sm">
+      <span class="flex h-6 w-6 items-center justify-center rounded-full {% if ok %}bg-emerald-100 text-emerald-700{% else %}bg-slate-100 text-slate-400{% endif %}">{{ icon("check", "h-4 w-4") }}</span>
+      <span class="flex-1 {% if ok %}text-slate-400 line-through{% endif %}">{{ label }}</span>
+      {% if not ok %}<a href="{{ href }}" class="btn-secondary btn-sm">Start</a>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+</div>
+{% endif %}
+
+<div class="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+  <a href="/jobs?today=1" class="stat no-underline hover:border-brand-300"><div class="stat-label">New leads today</div><div class="stat-value">{{ cards.new_today }}</div>
+    <div class="mt-1 text-xs text-slate-500">target {{ profile.daily_lead_target_min }}–{{ profile.daily_lead_target_max }}</div></a>
+  <a href="/jobs?status=Saved" class="stat no-underline hover:border-brand-300"><div class="stat-label">Saved jobs</div><div class="stat-value">{{ cards.saved }}</div></a>
+  <a href="/applications" class="stat no-underline hover:border-brand-300"><div class="stat-label">Marked applied</div><div class="stat-value">{{ cards.applied }}</div></a>
+  <a href="/tracking" class="stat no-underline hover:border-brand-300"><div class="stat-label">Emails sent</div><div class="stat-value">{{ cards.emails_sent }}</div>
+    <div class="mt-1 text-xs text-slate-500">{{ cards.sent_today }} today · cap {{ profile.daily_send_cap }}</div></a>
+  <a href="/applications?status=Reply+Received" class="stat no-underline hover:border-brand-300"><div class="stat-label">Replies</div><div class="stat-value">{{ cards.replies }}</div></a>
+  <a href="/followups" class="stat no-underline hover:border-brand-300"><div class="stat-label">Follow-ups due</div><div class="stat-value">{{ cards.followups_due }}</div></a>
+</div>
+
+{% if below_target %}
+<div class="alert-info mt-4">
+  {{ icon("alert", "h-5 w-5 shrink-0") }}
+  <div>
+    <strong>{{ cards.new_today }} new relevant lead{{ '' if cards.new_today == 1 else 's' }} today</strong> (target {{ profile.daily_lead_target_min }}–{{ profile.daily_lead_target_max }}).
+    {% if not active_sources %}You have no active sources yet — <a href="/sources">add compliant sources</a>.
+    {% else %}{{ active_sources | length }} active source{{ '' if active_sources|length == 1 else 's' }} produced this many matches; ApplyFlow never invents leads to reach a target. Add more company boards or feeds in <a href="/sources">Sources</a>, or widen preferences in <a href="/settings">Settings</a>.{% endif %}
+  </div>
+</div>
+{% endif %}
+{% if failing %}
+<div class="alert-warning mt-3">{{ icon("alert", "h-5 w-5 shrink-0") }}<div>{{ failing | length }} source{{ '' if failing|length == 1 else 's' }} reported errors on the last run. <a href="/sources">Check source health</a>.</div></div>
+{% endif %}
+
+<div class="mt-6 grid gap-6 lg:grid-cols-3">
+  <section class="card lg:col-span-2">
+    <div class="card-header"><h2>Top new leads</h2><a href="/jobs" class="text-sm">View all</a></div>
+    {% if top_jobs %}
+    <ul class="divide-y divide-slate-100">
+      {% for j in top_jobs %}
+      <li class="flex items-center gap-3 px-5 py-3">
+        <span class="{{ j.relevance_score | score_class }}">{{ j.relevance_score }}</span>
+        <div class="min-w-0 flex-1">
+          <a href="/jobs/{{ j.id }}" class="block truncate font-medium text-slate-900 hover:text-brand-700">{{ j.title }}</a>
+          <p class="truncate text-xs text-slate-500">{{ j.company }} · {{ j.location | nl }}{% if j.work_mode %} · {{ j.work_mode }}{% endif %} · {{ j.first_seen_at | ago }}</p>
+        </div>
+        {% if j.fresher_eligible %}<span class="badge-green hidden sm:inline-flex">Fresher-friendly</span>{% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <div class="p-5">{{ empty("No new leads yet", "Add sources and run discovery. Only jobs that pass your filters appear here.", "/sources", "Add a source", "search") }}</div>
+    {% endif %}
+  </section>
+  <section class="card">
+    <div class="card-header"><h2>Recent activity</h2></div>
+    {% if recent %}
+    <ul class="divide-y divide-slate-100 text-sm">
+      {% for e in recent %}
+      <li class="px-5 py-3"><a href="/applications/{{ e.application_id }}" class="font-medium text-slate-800">{{ e.kind.replace('_', ' ') | capitalize }}</a>
+        <p class="truncate text-xs text-slate-500">{{ e.detail }}</p><p class="text-xs text-slate-400">{{ e.at | localdt }}</p></li>
+      {% endfor %}
+    </ul>
+    {% else %}<p class="p-5 text-sm text-slate-500">Nothing yet. Activity appears when you mark jobs applied or draft emails.</p>{% endif %}
+    {% if cards.awaiting_review %}
+    <div class="border-t border-slate-100 p-4"><a href="/queue" class="btn-secondary w-full">{{ cards.awaiting_review }} draft{{ '' if cards.awaiting_review == 1 else 's' }} awaiting your review</a></div>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

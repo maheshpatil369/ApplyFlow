@@ -1,0 +1,30 @@
+{
+ "id": "m-reply-1",
+ "threadId": "t-100",
+ "labelIds": [
+  "INBOX",
+  "UNREAD"
+ ],
+ "snippet": "Thanks for reaching out \u2014 could you share your availability for a call next week?",
+ "payload": {
+  "mimeType": "text/plain",
+  "headers": [
+   {
+    "name": "From",
+    "value": "Priya Recruiter <priya@acme.example.org>"
+   },
+   {
+    "name": "To",
+    "value": "me@gmail.com"
+   },
+   {
+    "name": "Subject",
+    "value": "Re: Application for Python Developer \u2014 Test User"
+   },
+   {
+    "name": "Date",
+    "value": "Fri, 28 Nov 2026 09:00:00 +0530"
+   }
+  ]
+ }
+}

@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% from "macros.html" import icon, empty, tip %}
+{% block title %}Tracking & History{% endblock %}
+{% block crumbs %}Tracking &amp; History{% endblock %}
+{% block content %}
+<div class="mb-5 flex flex-wrap items-end justify-between gap-3">
+  <div><h1>Tracking &amp; History</h1><p class="mt-1 text-sm text-slate-500">Gmail acceptance means “sent/accepted by Gmail” — not guaranteed inbox delivery. Open tracking is not used.</p></div>
+  <div class="flex gap-2">
+    <form method="post" action="/tracking/sync"><input type="hidden" name="csrf_token" value="{{ csrf }}"><button class="btn-primary" {% if not state.refresh_token_enc %}disabled{% endif %}>{{ icon("refresh", "h-4 w-4") }} Sync now</button></form>
+    <form method="post" action="/tracking/sync"><input type="hidden" name="csrf_token" value="{{ csrf }}"><input type="hidden" name="full" value="1"><button class="btn-secondary" {% if not state.refresh_token_enc %}disabled{% endif %}>Full resync</button></form>
+  </div>
+</div>
+<div class="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-3">
+  <div class="stat"><div class="stat-label">Gmail</div><div class="mt-1 text-sm font-semibold">{{ state.email_address or "Not connected" }}</div>{% if not state.refresh_token_enc %}<a href="/settings#gmail" class="text-xs">Connect</a>{% endif %}</div>
+  <div class="stat"><div class="stat-label">Last sync {{ tip("Incremental sync uses Gmail history IDs; if the cursor expires ApplyFlow falls back to a full scan of tracked threads.") }}</div><div class="mt-1 text-sm font-semibold">{{ state.last_sync_at | localdt if state.last_sync_at else "Never" }}</div><p class="text-xs text-slate-500">cursor {{ state.history_id or "—" }}</p></div>
+  <div class="stat"><div class="stat-label">Last error</div><div class="mt-1 text-sm {% if state.last_sync_error %}text-red-700{% else %}text-slate-500{% endif %}">{{ state.last_sync_error or "None" }}</div></div>
+</div>
+
+<section class="card mb-6">
+  <div class="card-header"><h2>Inbound messages</h2><span class="text-xs text-slate-500">Classified conservatively — correct anything that looks wrong</span></div>
+  {% if inbound %}
+  <div class="table-wrap"><table class="table"><thead><tr><th>Message</th><th>Classification</th><th class="hidden md:table-cell">Received</th><th>Correct</th></tr></thead>
+    <tbody class="divide-y divide-slate-100">{% for m in inbound %}
+      <tr><td class="max-w-md"><p class="truncate font-medium">{{ m.subject or "(no subject)" }}</p><p class="truncate text-xs text-slate-500">{{ m.from_address }}{% if m.application_id %} · <a href="/applications/{{ m.application_id }}">application</a>{% endif %}</p></td>
+        <td><span class="{{ m.classification | badge }}">{{ m.classification.replace('_', ' ') }}</span>{% if m.manually_corrected %} <span class="text-xs text-slate-400">(manual)</span>{% endif %}<p class="text-xs text-slate-500">{{ m.classification_reason }}</p></td>
+        <td class="hidden text-xs md:table-cell">{{ m.received_at | localdt }}</td>
+        <td><form method="post" action="/inbound/{{ m.id }}/classify" class="flex gap-1"><input type="hidden" name="csrf_token" value="{{ csrf }}">
+          <select class="select py-1 text-xs" name="label" aria-label="Classification">{% for c in classes %}<option {% if c == m.classification %}selected{% endif %}>{{ c }}</option>{% endfor %}</select><button class="btn-secondary btn-sm">Set</button></form></td></tr>
+    {% endfor %}</tbody></table></div>
+  {% else %}<div class="p-5">{{ empty("No replies or bounces detected yet", "Sync reads only threads of emails you sent plus mail-server bounce notices.", None, None, "inbox") }}</div>{% endif %}
+</section>
+
+<section class="card mb-6">
+  <div class="card-header"><h2>Send log</h2></div>
+  {% if events %}
+  <div class="table-wrap"><table class="table"><thead><tr><th>When</th><th>Result</th><th>Recipient / subject</th><th class="hidden lg:table-cell">Attachment</th><th class="hidden lg:table-cell">Gmail IDs</th></tr></thead>
+    <tbody class="divide-y divide-slate-100">{% for e in events %}
+      <tr><td class="whitespace-nowrap text-xs">{{ e.created_at | localdt }}</td>
+        <td><span class="{{ e.status | badge }}">{{ e.status.replace('_', ' ') }}</span><div class="text-xs text-slate-500">{{ e.mode.replace('_', ' ') }}</div></td>
+        <td class="max-w-sm"><p class="truncate text-sm">{{ e.to_email }}</p><p class="truncate text-xs text-slate-500">{{ e.subject }}</p>{% if e.error %}<p class="text-xs text-red-700">{{ e.error }}</p>{% endif %}</td>
+        <td class="hidden text-xs lg:table-cell">{{ e.attachment_name or "—" }}{% if e.attachment_size %} ({{ e.attachment_size | filesize }}){% endif %}</td>
+        <td class="hidden text-xs text-slate-500 lg:table-cell">{{ e.gmail_message_id or "—" }}<br>{{ e.gmail_thread_id }}</td></tr>
+    {% endfor %}</tbody></table></div>
+  {% else %}<p class="p-5 text-sm text-slate-500">No send attempts yet.</p>{% endif %}
+</section>
+
+<section class="card">
+  <div class="card-header"><h2>Approval audit</h2></div>
+  <ul class="divide-y divide-slate-100 text-xs">{% for a in audits %}<li class="flex flex-wrap justify-between gap-2 px-5 py-2"><span><strong>{{ a.action }}</strong> draft #{{ a.entity_id }} by {{ a.actor }}{% if a.detail.to %} → {{ a.detail.to }}{% endif %}{% if a.detail.mode %} ({{ a.detail.mode }}){% endif %}</span><span class="text-slate-400">{{ a.at | localdt }}{% if a.ip %} · {{ a.ip }}{% endif %}</span></li>{% else %}<li class="px-5 py-3 text-slate-500">No approvals yet.</li>{% endfor %}</ul>
+</section>
+{% endblock %}

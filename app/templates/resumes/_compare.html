@@ -1,0 +1,16 @@
+{# rec: Recommendation #}
+{% if not rec.matches %}
+<p class="text-sm text-slate-500">No active resumes. <a href="/resumes">Upload one</a> to see matching.</p>
+{% else %}
+<div class="mb-3 {% if rec.requires_choice %}alert-warning{% else %}alert-success{% endif %} text-xs">{{ rec.reason }}</div>
+<ul class="space-y-3">
+  {% for m in rec.matches %}
+  <li class="rounded-lg border {% if m.resume_id == rec.recommended_id and not rec.requires_choice %}border-emerald-300 bg-emerald-50/40{% else %}border-slate-200{% endif %} p-3">
+    <div class="flex items-center justify-between gap-2"><a href="/resumes/{{ m.resume_id }}" class="truncate text-sm font-medium">{{ m.label }}</a><span class="{{ m.score | score_class }}">{{ m.score }}</span></div>
+    {% if m.matched_skills %}<div class="mt-2 flex flex-wrap gap-1">{% for s in m.matched_skills %}<span class="chip-ok">✓ {{ s }}</span>{% endfor %}</div>{% endif %}
+    {% if m.missing_skills %}<div class="mt-1 flex flex-wrap gap-1">{% for s in m.missing_skills[:8] %}<span class="chip-miss">✕ {{ s }}</span>{% endfor %}</div>{% endif %}
+    <details class="mt-2 text-xs text-slate-500"><summary class="text-brand-700">Explanation</summary><ul class="mt-1 space-y-0.5">{% for e in m.explanation %}<li>{{ e }}</li>{% endfor %}</ul></details>
+  </li>
+  {% endfor %}
+</ul>
+{% endif %}

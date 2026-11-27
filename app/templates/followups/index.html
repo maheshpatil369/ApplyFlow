@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% from "macros.html" import empty, tip %}
+{% block title %}Follow-up Manager{% endblock %}
+{% block crumbs %}Follow-up Manager{% endblock %}
+{% block content %}
+<div class="mb-5"><h1>Follow-up Manager</h1>
+  <p class="mt-1 text-sm text-slate-500">Reminders only — nothing is sent automatically. Select applications, create drafts, then review and approve each one. Maximum interval: 7 days.</p></div>
+
+<form method="get" class="card card-body mb-4 space-y-4">
+  <div class="flex flex-wrap items-center gap-2"><span class="label mb-0">Interval {{ tip("Follow-up becomes due this many days after the original email.") }}</span>
+    {% for p in presets %}<a href="/followups?{{ qs(q, interval=p) }}" class="tab {% if interval == p %}active{% endif %}">{{ p }} day{{ '' if p == 1 else 's' }}</a>{% endfor %}
+    <label class="ml-2 flex items-center gap-1 text-sm">Custom <input class="input w-16 py-1" type="number" name="interval" min="1" max="7" value="{{ interval }}" aria-label="Custom interval"></label></div>
+  <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+    <div><label class="label" for="sent_ago">Sent exactly X days ago</label><input class="input" id="sent_ago" type="number" min="0" max="90" name="sent_ago" value="{{ q.get('sent_ago', '') }}"></div>
+    <div><label class="label" for="from">Sent from</label><input class="input" id="from" type="date" name="from" value="{{ q.get('from', '') }}" min="{{ min_date }}" max="{{ max_date }}"></div>
+    <div><label class="label" for="to">Sent to</label><input class="input" id="to" type="date" name="to" value="{{ q.get('to', '') }}" min="{{ min_date }}" max="{{ max_date }}"></div>
+    <div><label class="label" for="company">Company</label><input class="input" id="company" name="company" value="{{ q.get('company', '') }}"></div>
+    <div><label class="label" for="title">Job title</label><input class="input" id="title" name="title" value="{{ q.get('title', '') }}"></div>
+    <div><label class="label" for="recipient">Recipient</label><input class="input" id="recipient" name="recipient" value="{{ q.get('recipient', '') }}"></div>
+    <div><label class="label" for="resume">Resume</label><select class="select" id="resume" name="resume"><option value="">Any</option>{% for r in resumes %}<option value="{{ r.id }}" {% if q.get('resume') == r.id|string %}selected{% endif %}>{{ r.label }}</option>{% endfor %}</select></div>
+    <div><label class="label" for="fstatus">Follow-up status</label><select class="select" id="fstatus" name="fstatus"><option value="">Any</option>{% for s in ["none", "due", "drafted", "sent", "no_followup", "replied", "closed"] %}<option value="{{ s }}" {% if q.get('fstatus') == s %}selected{% endif %}>{{ s.replace('_', ' ') }}</option>{% endfor %}</select></div>
+    <div><label class="label" for="status">Email status</label><select class="select" id="status" name="status"><option value="">Any</option>{% for s in ["Sent", "Follow-up Due", "Follow-up Sent", "Reply Received", "Bounce Detected", "Closed"] %}<option {% if q.get('status') == s %}selected{% endif %}>{{ s }}</option>{% endfor %}</select></div>
+  </div>
+  <div class="flex flex-wrap items-center gap-4">
+    <label class="flex items-center gap-2 text-sm"><input class="check" type="checkbox" name="only_eligible" value="1" {% if q.get('only_eligible') == '1' %}checked{% endif %}> Only eligible</label>
+    <button class="btn-secondary">Apply filters</button><a href="/followups" class="text-sm">Reset</a>
+  </div>
+</form>
+
+{% if rows %}
+<form method="post" action="/followups/drafts" class="card">
+  <input type="hidden" name="csrf_token" value="{{ csrf }}">
+  <input type="hidden" name="interval" value="{{ interval }}">
+  <div class="card-header">
+    <label class="flex items-center gap-2 text-sm"><input class="check" type="checkbox" data-select-all="app_ids"> Select all eligible</label>
+    <div class="flex flex-wrap items-center gap-2">
+      {% if templates %}<select class="select py-1.5 text-xs" name="template_id" aria-label="Follow-up template">{% for t in templates %}<option value="{{ t.id }}">{{ t.name }}</option>{% endfor %}</select>{% endif %}
+      <button class="btn-primary btn-sm">Create {{ interval }}-day follow-up drafts</button>
+    </div>
+  </div>
+  <div class="table-wrap"><table class="table">
+    <thead><tr><th class="w-8"></th><th>Application</th><th class="hidden md:table-cell">Recipient</th><th>Sent</th><th>Eligibility</th><th class="hidden lg:table-cell">Status</th></tr></thead>
+    <tbody class="divide-y divide-slate-100">
+    {% for a, el in rows %}
+      <tr class="{% if not el.eligible %}text-slate-500{% endif %}">
+        <td><input class="check" type="checkbox" name="app_ids" value="{{ a.id }}" {% if not el.eligible %}disabled{% endif %} aria-label="Select {{ a.company }}"></td>
+        <td><a href="/applications/{{ a.id }}" class="font-medium">{{ a.job_title }}</a><div class="text-xs">{{ a.company }}</div></td>
+        <td class="hidden text-xs md:table-cell">{{ a.contact.email if a.contact else "—" }}</td>
+        <td class="text-xs">{{ a.sent_at | localdate }}<br>{{ el.days_since_sent }} day{{ '' if el.days_since_sent == 1 else 's' }} ago</td>
+        <td>{% if el.eligible %}<span class="badge-green">{{ el.reason }}</span>{% else %}<span class="badge-slate">{{ el.reason }}</span>{% endif %}</td>
+        <td class="hidden text-xs lg:table-cell"><span class="{{ a.email_status | badge }}">{{ a.email_status }}</span><br>{{ a.followup_status.replace('_', ' ') }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</form>
+<p class="mt-3 text-xs text-slate-500">Mark an application “No follow-up”, “Replied” or “Closed” from its timeline page.</p>
+{% else %}
+{{ empty("No sent applications match", "Follow-ups apply to application emails that were sent (accepted by Gmail).", "/queue", "Open Sending Queue", "clock") }}
+{% endif %}
+{% endblock %}

@@ -1,0 +1,58 @@
+{# Expects: section, profile, all_roles, levels, modes #}
+{% from "macros.html" import tip %}
+{% if section == "about" %}
+<div class="grid gap-4 sm:grid-cols-2">
+  <div><label class="label" for="full_name">Full name</label><input class="input" id="full_name" name="full_name" value="{{ profile.full_name }}" autocomplete="name"></div>
+  <div><label class="label" for="contact_email">Contact email (shown in signature only if you add it)</label><input class="input" id="contact_email" type="email" name="contact_email" value="{{ profile.contact_email }}" autocomplete="email"></div>
+  <div><label class="label" for="phone">Phone (optional)</label><input class="input" id="phone" name="phone" value="{{ profile.phone }}" autocomplete="tel"></div>
+  <div><label class="label" for="education">Education</label><input class="input" id="education" name="education" value="{{ profile.education }}" placeholder="e.g. B.Tech in Computer Science"></div>
+  <div><label class="label" for="graduation_year">Graduation year</label><input class="input" id="graduation_year" type="number" min="1980" max="2040" name="graduation_year" value="{{ profile.graduation_year or '' }}"></div>
+  <div><label class="label" for="portfolio_url">Portfolio URL</label><input class="input" id="portfolio_url" type="url" name="portfolio_url" value="{{ profile.portfolio_url }}" placeholder="https://"></div>
+  <div><label class="label" for="github_url">GitHub URL</label><input class="input" id="github_url" type="url" name="github_url" value="{{ profile.github_url }}" placeholder="https://github.com/…"></div>
+  <div><label class="label" for="linkedin_url">LinkedIn URL</label><input class="input" id="linkedin_url" type="url" name="linkedin_url" value="{{ profile.linkedin_url }}" placeholder="https://www.linkedin.com/in/…"></div>
+</div>
+{% elif section == "roles" %}
+<fieldset><legend class="label">Target roles {{ tip("Job titles must match one of these to appear as a lead.") }}</legend>
+  <div class="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+  {% for r in all_roles %}
+    <label class="flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm"><input class="check" type="checkbox" name="target_roles" value="{{ r }}" {% if r in profile.target_roles %}checked{% endif %}> {{ r }}</label>
+  {% endfor %}
+  </div>
+</fieldset>
+{% set custom = profile.target_roles | reject("in", all_roles) | list %}
+<div class="mt-4"><label class="label" for="custom_roles">Other technical roles (comma-separated)</label><input class="input" id="custom_roles" name="custom_roles" value="{{ custom | join(', ') }}" placeholder="e.g. embedded developer, game developer"></div>
+<fieldset class="mt-4"><legend class="label">Experience levels</legend>
+  <div class="flex flex-wrap gap-2">
+  {% for l in levels %}<label class="flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm"><input class="check" type="checkbox" name="experience_levels" value="{{ l }}" {% if l in profile.experience_levels %}checked{% endif %}> {{ l }}</label>{% endfor %}
+  </div>
+</fieldset>
+<div class="mt-4 max-w-xs"><label class="label" for="max_experience_years">Maximum required experience (years) {{ tip("Jobs that require more years than this are excluded.") }}</label>
+  <input class="input" id="max_experience_years" type="number" min="0" max="5" name="max_experience_years" value="{{ profile.max_experience_years }}"></div>
+{% elif section == "locations" %}
+<div class="grid gap-4 sm:grid-cols-2">
+  <div><label class="label" for="preferred_locations">Preferred cities (comma-separated)</label><input class="input" id="preferred_locations" name="preferred_locations" value="{{ profile.preferred_locations | join(', ') }}" placeholder="Bengaluru, Pune, Hyderabad">
+    <p class="help">Leave empty to accept any city in your country.</p></div>
+  <div><label class="label" for="country">Country</label><input class="input" id="country" name="country" value="{{ profile.country }}"></div>
+</div>
+<fieldset class="mt-4"><legend class="label">Work modes</legend>
+  <div class="flex flex-wrap gap-2">
+  {% for m in modes %}<label class="flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm"><input class="check" type="checkbox" name="work_modes" value="{{ m }}" {% if m in profile.work_modes %}checked{% endif %}> {{ m }}</label>{% endfor %}
+  </div>
+</fieldset>
+<label class="mt-4 flex items-start gap-2 text-sm"><input class="check mt-0.5" type="checkbox" name="allow_international_remote" value="1" {% if profile.allow_international_remote %}checked{% endif %}>
+  <span>Include international remote roles <strong>only when the posting explicitly allows</strong> India / APAC / your time zone / “anywhere”.</span></label>
+{% elif section == "skills" %}
+<div class="grid gap-4">
+  <div><label class="label" for="skills">Your skills (comma-separated)</label><textarea class="textarea" id="skills" name="skills" rows="3" placeholder="Python, Django, SQL, React, Git, Linux">{{ profile.skills | join(', ') }}</textarea>
+    <p class="help">Used for job scoring and to fill {relevant_skills} — only skills listed here or in your resume are ever mentioned in emails.</p></div>
+  <div class="grid gap-4 sm:grid-cols-2">
+    <div><label class="label" for="include_keywords">Boost keywords</label><input class="input" id="include_keywords" name="include_keywords" value="{{ profile.include_keywords | join(', ') }}" placeholder="graduate program, 2025 batch"></div>
+    <div><label class="label" for="exclude_keywords">Exclude keywords</label><input class="input" id="exclude_keywords" name="exclude_keywords" value="{{ profile.exclude_keywords | join(', ') }}" placeholder="unpaid, bond, sales"></div>
+  </div>
+  <div class="grid max-w-md grid-cols-2 gap-4">
+    <div><label class="label" for="dmin">Daily lead target (min)</label><input class="input" id="dmin" type="number" min="1" max="200" name="daily_lead_target_min" value="{{ profile.daily_lead_target_min }}"></div>
+    <div><label class="label" for="dmax">Daily lead target (max)</label><input class="input" id="dmax" type="number" min="1" max="200" name="daily_lead_target_max" value="{{ profile.daily_lead_target_max }}"></div>
+  </div>
+  <p class="help -mt-2">A goal for reviewing leads — never emails. Actual counts depend on your sources and are shown honestly.</p>
+</div>
+{% endif %}

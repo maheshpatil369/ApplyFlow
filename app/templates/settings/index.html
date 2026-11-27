@@ -1,0 +1,140 @@
+{% extends "base.html" %}
+{% from "macros.html" import icon, tip %}
+{% block title %}Settings & Security{% endblock %}
+{% block crumbs %}Settings &amp; Security{% endblock %}
+{% block content %}
+<h1>Settings &amp; Security</h1>
+<nav class="mt-4 flex flex-wrap gap-1 rounded-xl bg-slate-100 p-1" aria-label="Settings sections">
+  {% for id, label in [("profile", "Profile"), ("preferences", "Job preferences"), ("sending", "Sending"), ("gmail", "Gmail"), ("security", "Security"), ("data", "Data & privacy"), ("audit", "Audit log")] %}
+  <a href="#{{ id }}" class="tab">{{ label }}</a>{% endfor %}
+</nav>
+
+<section id="profile" class="card mt-6 scroll-mt-20">
+  <div class="card-header"><h2>Profile</h2><span class="text-xs text-slate-500">Used in templates. Nothing is assumed.</span></div>
+  <form method="post" action="/settings/profile" class="card-body"><input type="hidden" name="csrf_token" value="{{ csrf }}"><input type="hidden" name="section" value="about">
+    {% set section = "about" %}{% include "partials/profile_fields.html" %}<div class="mt-4"><button class="btn-primary">Save profile</button></div></form>
+</section>
+
+<section id="preferences" class="card mt-6 scroll-mt-20">
+  <div class="card-header"><h2>Job preferences</h2><span class="text-xs text-slate-500">Saving re-scores active jobs</span></div>
+  <div class="divide-y divide-slate-100">
+    {% for sec, title in [("roles", "Roles & experience"), ("locations", "Locations & work mode"), ("skills", "Skills, keywords & daily target")] %}
+    <form method="post" action="/settings/profile" class="card-body"><input type="hidden" name="csrf_token" value="{{ csrf }}"><input type="hidden" name="section" value="{{ sec }}">
+      <h3 class="mb-3">{{ title }}</h3>{% set section = sec %}{% include "partials/profile_fields.html" %}<div class="mt-4"><button class="btn-secondary">Save</button></div></form>
+    {% endfor %}
+  </div>
+</section>
+
+<section id="sending" class="card mt-6 scroll-mt-20">
+  <div class="card-header"><h2>Sending</h2></div>
+  <form method="post" action="/settings/sending" class="card-body space-y-5">
+    <input type="hidden" name="csrf_token" value="{{ csrf }}">
+    <fieldset><legend class="label">Mode</legend>
+      <div class="grid gap-3 md:grid-cols-3">
+        {% for m, title, desc in [("draft_only", "Draft only (default)", "Approving a draft creates it in your Gmail Drafts folder. Nothing is sent."),
+                                  ("test_self", "Test mode", "Approved emails go only to your own connected Gmail address, prefixed [TEST]."),
+                                  ("live", "Live", "Approved emails are sent to the real recipient — one at a time, after your explicit approval.")] %}
+        <label class="flex cursor-pointer gap-3 rounded-lg border p-3 text-sm {% if profile.send_mode == m %}border-brand-300 bg-brand-50/50{% else %}border-slate-200{% endif %}">
+          <input class="check mt-0.5" type="radio" name="send_mode" value="{{ m }}" {% if profile.send_mode == m %}checked{% endif %}>
+          <span><span class="font-medium">{{ title }}</span><span class="block text-xs text-slate-500">{{ desc }}</span></span></label>
+        {% endfor %}
+      </div>
+      {% if profile.send_mode != "live" %}
+      <label class="mt-3 flex items-start gap-2 text-sm"><input class="check mt-0.5" type="checkbox" name="live_ack" value="1">
+        <span>(Required to switch to Live) I understand each approved email is sent from my Gmail to a real person, that I am responsible for its content, and that Gmail acceptance is not inbox delivery.</span></label>
+      {% endif %}
+    </fieldset>
+    <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div><label class="label" for="cap">Daily send cap {{ tip("Live emails (initial + follow-ups) per local day. Max 50.") }}</label><input class="input" id="cap" type="number" min="1" max="50" name="daily_send_cap" value="{{ profile.daily_send_cap }}"></div>
+      <div><label class="label" for="cool">Re-contact cooldown (days)</label><input class="input" id="cool" type="number" min="7" max="365" name="recontact_cooldown_days" value="{{ profile.recontact_cooldown_days }}"></div>
+      <div><label class="label" for="maxfu">Max follow-ups per application</label><select class="select" id="maxfu" name="max_followups_per_application">{% for n in [1, 2] %}<option {% if profile.max_followups_per_application == n %}selected{% endif %}>{{ n }}</option>{% endfor %}</select></div>
+      <div><label class="label" for="fud">Default follow-up interval (1–7 days)</label><input class="input" id="fud" type="number" min="1" max="7" name="followup_default_days" value="{{ profile.followup_default_days }}"></div>
+    </div>
+    <label class="flex items-start gap-2 text-sm"><input class="check mt-0.5" type="checkbox" name="include_opt_out_line" value="1" {% if profile.include_opt_out_line %}checked{% endif %}>
+      <span>Add a one-line “reply to opt out” note to application emails. Opt-out replies are always detected and the contact is marked do-not-contact.</span></label>
+    <div class="alert-info text-xs">ApplyFlow does not use random delays, account rotation or other tricks to evade Gmail limits or spam filters. Open tracking pixels are not used. SPF/DKIM/DMARC are managed by Google for @gmail.com addresses — you only need them if you send from a custom domain via Google Workspace.</div>
+    <button class="btn-primary">Save sending settings</button>
+  </form>
+</section>
+
+<section id="gmail" class="card mt-6 scroll-mt-20">
+  <div class="card-header"><h2>Gmail connection</h2></div>
+  <div class="card-body space-y-4 text-sm">
+    {% if not gmail_configured %}
+    <div class="alert-warning">Google OAuth is not configured. Set <code>GOOGLE_CLIENT_ID</code> and <code>GOOGLE_CLIENT_SECRET</code> (or <code>GOOGLE_CLIENT_SECRETS_FILE</code>) and register this redirect URI in Google Cloud Console: <code class="break-all">{{ redirect_uri }}</code>. See README → “Gmail OAuth setup”.</div>
+    {% elif gmail.refresh_token_enc %}
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div><p class="font-medium">{{ icon("mail", "inline h-4 w-4") }} Connected as {{ gmail.email_address }}</p><p class="text-xs text-slate-500">since {{ gmail.connected_at | localdt }}</p></div>
+      <form method="post" action="/gmail/disconnect" data-confirm="Disconnect Gmail and delete stored tokens?"><input type="hidden" name="csrf_token" value="{{ csrf }}"><button class="btn-secondary">Disconnect</button></form>
+    </div>
+    <p class="text-xs text-slate-500">Granted scopes: {% for s in gmail.scopes.split() %}<code class="mr-1">{{ s.rsplit('/', 1)[-1] }}</code>{% endfor %}</p>
+    {% else %}
+    <form method="post" action="/gmail/connect"><input type="hidden" name="csrf_token" value="{{ csrf }}"><button class="btn-primary">{{ icon("mail", "h-4 w-4") }} Connect Gmail</button></form>
+    {% endif %}
+    <div class="rounded-lg bg-slate-50 p-4 text-xs text-slate-600">
+      <p class="font-medium text-slate-800">Permissions requested and why</p>
+      <ul class="mt-2 list-disc space-y-1 pl-4">
+        <li><code>{{ scope_send.rsplit('/', 1)[-1] }}</code> — send the emails you approve. ApplyFlow never sends without your click.</li>
+        {% if settings.gmail_sync_enabled %}<li><code>{{ scope_readonly.rsplit('/', 1)[-1] }}</code> — read threads of emails you sent and bounce notices to detect replies/bounces, and check your Sent folder before any retry so an email is never sent twice. Turn off with <code>GMAIL_SYNC_ENABLED=false</code> (tracking then becomes manual).</li>{% endif %}
+        {% if settings.gmail_drafts_enabled %}<li><code>{{ scope_compose.rsplit('/', 1)[-1] }}</code> — create Gmail drafts in “draft only” mode. Turn off with <code>GMAIL_DRAFTS_ENABLED=false</code> and use test mode instead.</li>{% endif %}
+      </ul>
+      <p class="mt-2">Tokens are encrypted at rest with <code>APPLYFLOW_ENCRYPTION_KEY</code>, never logged, never shown in the browser, and excluded from backups.</p>
+    </div>
+  </div>
+</section>
+
+<section id="security" class="card mt-6 scroll-mt-20">
+  <div class="card-header"><h2>Security</h2></div>
+  <div class="grid gap-6 card-body lg:grid-cols-2">
+    <form method="post" action="/settings/password" class="space-y-3">
+      <input type="hidden" name="csrf_token" value="{{ csrf }}"><h3>Change password</h3>
+      <input class="input" type="password" name="current" placeholder="Current password" autocomplete="current-password" required aria-label="Current password">
+      <input class="input" type="password" name="new" placeholder="New password (12+ characters)" minlength="12" autocomplete="new-password" required aria-label="New password">
+      <input class="input" type="password" name="new2" placeholder="Repeat new password" minlength="12" autocomplete="new-password" required aria-label="Repeat new password">
+      <button class="btn-secondary">Change password (signs out everywhere)</button>
+    </form>
+    <div class="space-y-3">
+      <h3>Two-factor authentication (TOTP)</h3>
+      {% if user.totp_enabled %}
+        <p class="text-sm text-emerald-700">{{ icon("shield", "inline h-4 w-4") }} Enabled.</p>
+        <form method="post" action="/settings/totp/disable" class="flex gap-2"><input type="hidden" name="csrf_token" value="{{ csrf }}"><input class="input" name="code" inputmode="numeric" placeholder="Current code" required aria-label="Current code"><button class="btn-secondary">Disable</button></form>
+      {% elif totp_pending %}
+        <p class="text-sm">Add this key to your authenticator app (manual entry), then enter the 6-digit code.</p>
+        <code class="block break-all rounded bg-slate-100 p-2 text-sm tracking-wider">{{ totp_pending }}</code>
+        <details class="text-xs"><summary class="text-brand-700">otpauth URI</summary><code class="break-all">{{ totp_uri }}</code></details>
+        <form method="post" action="/settings/totp/confirm" class="flex gap-2"><input type="hidden" name="csrf_token" value="{{ csrf }}"><input class="input" name="code" inputmode="numeric" placeholder="123456" required aria-label="Code"><button class="btn-primary">Confirm</button></form>
+      {% else %}
+        <form method="post" action="/settings/totp/start"><input type="hidden" name="csrf_token" value="{{ csrf }}"><button class="btn-secondary">Set up TOTP</button></form>
+      {% endif %}
+      <h3 class="pt-3">Sessions</h3>
+      <form method="post" action="/settings/sessions/revoke" data-confirm="Sign out all sessions, including this one?"><input type="hidden" name="csrf_token" value="{{ csrf }}"><button class="btn-secondary">Sign out all sessions</button></form>
+    </div>
+  </div>
+</section>
+
+<section id="data" class="card mt-6 scroll-mt-20">
+  <div class="card-header"><h2>Data &amp; privacy</h2></div>
+  <div class="grid gap-6 card-body lg:grid-cols-3">
+    <div class="space-y-2"><h3>Export</h3>
+      {% for n in ["jobs", "applications", "contacts", "analytics"] %}<div class="flex items-center justify-between text-sm"><span class="capitalize">{{ n }}</span><span class="flex gap-1"><a class="btn-ghost btn-sm" href="/export/{{ n }}.csv">CSV</a><a class="btn-ghost btn-sm" href="/export/{{ n }}.xlsx">XLSX</a></span></div>{% endfor %}</div>
+    <div class="space-y-3"><h3>Backup &amp; restore</h3>
+      <a class="btn-secondary" href="/settings/backup">{{ icon("download", "h-4 w-4") }} Download backup (.zip)</a>
+      <p class="help">Includes all data and resumes. Excludes your login and Gmail tokens. Store it somewhere private.</p>
+      <form method="post" action="/settings/restore" enctype="multipart/form-data" class="space-y-2" data-confirm="Restore replaces ALL current data. Continue?">
+        <input type="hidden" name="csrf_token" value="{{ csrf }}"><input class="input" type="file" name="file" accept=".zip" required aria-label="Backup file">
+        <input class="input" name="confirm" placeholder="Type RESTORE" required aria-label="Type RESTORE"><button class="btn-secondary">Restore</button></form></div>
+    <form method="post" action="/settings/delete-data" class="space-y-2" data-confirm="This permanently deletes data. Continue?">
+      <input type="hidden" name="csrf_token" value="{{ csrf }}"><h3>Delete data</h3>
+      <select class="select" name="scope" aria-label="What to delete"><option value="jobs">Jobs not linked to applications</option><option value="contacts">Contacts never emailed + import history</option><option value="everything">Everything (keeps your login)</option></select>
+      <input class="input" name="confirm" placeholder="Type DELETE" required aria-label="Type DELETE"><button class="btn-danger">Delete permanently</button></form>
+  </div>
+</section>
+
+<section id="audit" class="card mt-6 scroll-mt-20">
+  <div class="card-header"><h2>Audit log</h2><span class="text-xs text-slate-500">latest 60 entries</span></div>
+  <div class="table-wrap"><table class="table"><thead><tr><th>When</th><th>Action</th><th class="hidden md:table-cell">Detail</th><th class="hidden md:table-cell">IP</th></tr></thead>
+    <tbody class="divide-y divide-slate-100">{% for a in audits %}<tr><td class="whitespace-nowrap text-xs">{{ a.at | localdt }}</td><td class="text-sm">{{ a.action }}{% if a.entity_type %} <span class="text-xs text-slate-500">{{ a.entity_type }} #{{ a.entity_id }}</span>{% endif %}</td>
+      <td class="hidden max-w-md truncate text-xs text-slate-500 md:table-cell">{% for k, v in a.detail.items() %}{{ k }}={{ v }} {% endfor %}</td><td class="hidden text-xs text-slate-500 md:table-cell">{{ a.ip }}</td></tr>
+    {% else %}<tr><td colspan="4" class="text-slate-500">No entries.</td></tr>{% endfor %}</tbody></table></div>
+</section>
+{% endblock %}

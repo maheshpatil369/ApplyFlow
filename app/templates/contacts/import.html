@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}Import preview{% endblock %}
+{% block crumbs %}<a href="/contacts">Contact Import</a> / {{ batch.filename }}{% endblock %}
+{% block content %}
+<h1>Import {{ batch.kind }}: {{ batch.filename }}</h1>
+{% if batch.status == "committed" %}
+<div class="card card-body mt-5">
+  <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
+    <div class="stat"><div class="stat-label">Rows</div><div class="stat-value">{{ batch.total_rows }}</div></div>
+    <div class="stat"><div class="stat-label">Imported</div><div class="stat-value text-emerald-700">{{ batch.imported }}</div></div>
+    <div class="stat"><div class="stat-label">Duplicates</div><div class="stat-value">{{ batch.duplicates }}</div></div>
+    <div class="stat"><div class="stat-label">Invalid</div><div class="stat-value text-red-700">{{ batch.invalid }}</div></div>
+  </div>
+  {% if batch.errors %}<details class="mt-4 text-sm"><summary class="font-medium text-brand-700">Row messages ({{ batch.errors|length }})</summary><ul class="mt-2 list-disc pl-5 text-slate-600">{% for e in batch.errors %}<li>{{ e }}</li>{% endfor %}</ul></details>{% endif %}
+  <div class="mt-4 flex gap-2"><a class="btn-primary" href="{{ '/contacts' if batch.kind == 'contacts' else '/jobs?status=all&sort=newest' }}">View {{ batch.kind }}</a><a class="btn-secondary" href="/contacts">Import another file</a></div>
+</div>
+{% elif error %}
+<div class="alert-error mt-5">{{ error }}</div>
+{% else %}
+<form method="post" action="/imports/{{ batch.id }}/commit" class="mt-5 space-y-6">
+  <input type="hidden" name="csrf_token" value="{{ csrf }}">
+  <section class="card">
+    <div class="card-header"><h2>1 · Map columns</h2><span class="text-xs text-slate-500">{{ batch.total_rows }} rows detected</span></div>
+    <div class="card-body grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      {% for field in fields %}
+      <div><label class="label" for="map_{{ field }}">{{ field.replace('_', ' ') }}{% if field in ('email',) and batch.kind == 'contacts' or field in ('title','company','job_url') and batch.kind == 'jobs' %} *{% endif %}</label>
+        <select class="select" id="map_{{ field }}" name="map_{{ field }}"><option value="">— not mapped —</option>
+          {% for h in table.headers %}<option value="{{ h }}" {% if batch.mapping.get(field) == h %}selected{% endif %}>{{ h }}</option>{% endfor %}</select></div>
+      {% endfor %}
+    </div>
+    {% if batch.errors %}<p class="px-5 pb-4 text-xs text-amber-700">{{ batch.errors | join(' ') }}</p>{% endif %}
+  </section>
+  <section class="card">
+    <div class="card-header"><h2>2 · Preview (first {{ rows|length }} rows)</h2></div>
+    <div class="table-wrap"><table class="table"><thead><tr>{% for h in table.headers %}<th>{{ h }}</th>{% endfor %}</tr></thead>
+      <tbody class="divide-y divide-slate-100">{% for r in rows %}<tr>{% for c in r %}<td class="max-w-[16rem] truncate text-xs">{{ c }}</td>{% endfor %}</tr>{% endfor %}</tbody></table></div>
+  </section>
+  <section class="card card-body space-y-3">
+    <h2>3 · Confirm</h2>
+    {% if batch.kind == "contacts" %}
+    <div><label class="label" for="default_source_url">Source URL for rows without one (optional)</label><input class="input" id="default_source_url" name="default_source_url" type="url" placeholder="https://"></div>
+    <label class="flex items-start gap-2 text-sm"><input class="check mt-0.5" type="checkbox" name="provenance_confirmed" value="1">
+      <span>These addresses were publicly published for recruitment at the listed source URLs. Contacts without a source URL stay <strong>unverified</strong> and cannot be emailed until you verify them.</span></label>
+    {% else %}
+    <p class="text-sm text-slate-600">Jobs are normalized, de-duplicated by URL and scored against your preferences. Emails in the file are stored with “import” provenance.</p>
+    {% endif %}
+    <p class="text-sm text-slate-500">Importing never sends email.</p>
+    <div class="flex justify-end gap-2"><a href="/contacts" class="btn-ghost">Cancel</a><button class="btn-primary">Import</button></div>
+  </section>
+</form>
+{% endif %}
+{% endblock %}

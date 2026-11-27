@@ -1,0 +1,24 @@
+# systemd unit for a non-Docker install. Adjust paths/user, then:
+#   sudo cp deploy/applyflow.service /etc/systemd/system/ && sudo systemctl daemon-reload
+#   sudo systemctl enable --now applyflow
+[Unit]
+Description=ApplyFlow
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=applyflow
+Group=applyflow
+WorkingDirectory=/opt/ApplyFlow
+EnvironmentFile=/opt/ApplyFlow/.env
+ExecStart=/opt/ApplyFlow/.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000 --proxy-headers --forwarded-allow-ips 127.0.0.1 --workers 1
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/ApplyFlow/data
+
+[Install]
+WantedBy=multi-user.target

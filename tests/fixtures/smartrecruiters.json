@@ -1,0 +1,5 @@
+{"offset": 0, "limit": 100, "totalFound": 1, "content": [
+ {"id": "744000", "name": "Associate Software Engineer", "releasedDate": "2026-11-24T08:00:00.000Z", "company": {"name": "Delta Tech"},
+  "location": {"city": "Chennai", "region": "TN", "country": "in", "remote": false, "fullLocation": "Chennai, Tamil Nadu, India"},
+  "experienceLevel": {"label": "Entry Level"}, "ref": "https://api.smartrecruiters.com/v1/companies/DeltaTech/postings/744000"}
+]}

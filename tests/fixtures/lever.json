@@ -1,0 +1,9 @@
+[
+ {"id": "a1b2", "text": "Python Developer Intern", "categories": {"location": "Remote - India", "team": "Engineering", "commitment": "Internship"},
+  "workplaceType": "remote", "hostedUrl": "https://jobs.lever.co/beta/a1b2", "applyUrl": "https://jobs.lever.co/beta/a1b2/apply",
+  "createdAt": 1764000000000, "descriptionPlain": "Internship for students. Python, FastAPI, PostgreSQL.",
+  "lists": [{"text": "Requirements", "content": "<li>Python</li><li>Git</li>"}], "additionalPlain": "",
+  "salaryRange": {"currency": "INR", "min": 20000, "max": 30000, "interval": "per-month-salary"}},
+ {"id": "c3d4", "text": "QA Automation Engineer", "categories": {"location": "Hyderabad"}, "workplaceType": "on-site",
+  "hostedUrl": "https://jobs.lever.co/beta/c3d4", "createdAt": 1763000000000, "descriptionPlain": "0-2 years. Selenium, Pytest, API testing."}
+]

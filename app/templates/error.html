@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Error {{ status }}{% endblock %}
+{% block content %}
+<div class="empty mx-auto max-w-lg">
+  <p class="text-4xl font-bold text-slate-300">{{ status }}</p>
+  <h1 class="mt-2">{% if status == 404 %}Not found{% elif status == 403 %}Not allowed{% else %}Something went wrong{% endif %}</h1>
+  <p class="mt-2 text-sm text-slate-500">{{ detail }}</p>
+  <a href="/" class="btn-primary mt-5">Back to Overview</a>
+</div>
+{% endblock %}
+{% block auth %}
+<div class="card card-body text-center">
+  <p class="text-4xl font-bold text-slate-300">{{ status }}</p>
+  <p class="mt-2 text-sm text-slate-600">{{ detail }}</p>
+  <a href="/login" class="btn-primary mt-4">Go to login</a>
+</div>
+{% endblock %}

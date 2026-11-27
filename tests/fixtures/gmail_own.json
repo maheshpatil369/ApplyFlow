@@ -1,0 +1,25 @@
+{
+ "id": "m-own-1",
+ "threadId": "t-100",
+ "labelIds": [
+  "SENT"
+ ],
+ "snippet": "Hello",
+ "payload": {
+  "mimeType": "text/plain",
+  "headers": [
+   {
+    "name": "From",
+    "value": "Test User <me@gmail.com>"
+   },
+   {
+    "name": "Subject",
+    "value": "Application"
+   },
+   {
+    "name": "Date",
+    "value": "Thu, 27 Nov 2026 09:00:00 +0530"
+   }
+  ]
+ }
+}

@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Log in{% endblock %}
+{% block auth %}
+<div class="card card-body">
+  <h1 class="mb-1 text-lg">Log in</h1>
+  <p class="mb-5 text-sm text-slate-500">This is a private, single-owner workspace.</p>
+  {% if error %}<div class="alert-error mb-4">{{ error }}</div>{% endif %}
+  <form method="post" action="/login" class="space-y-4">
+    <input type="hidden" name="csrf_token" value="{{ csrf }}">
+    <input type="hidden" name="next" value="{{ next }}">
+    <div><label class="label" for="username">Username</label><input class="input" id="username" name="username" autocomplete="username" required autofocus></div>
+    <div><label class="label" for="password">Password</label><input class="input" id="password" type="password" name="password" autocomplete="current-password" required></div>
+    <button class="btn-primary w-full">Log in</button>
+  </form>
+</div>
+{% endblock %}

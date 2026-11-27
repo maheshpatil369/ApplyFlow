@@ -1,0 +1,53 @@
+{
+ "id": "m-bounce-1",
+ "threadId": "t-100",
+ "labelIds": [
+  "INBOX"
+ ],
+ "snippet": "Address not found",
+ "payload": {
+  "mimeType": "multipart/report",
+  "headers": [
+   {
+    "name": "From",
+    "value": "Mail Delivery Subsystem <mailer-daemon@googlemail.com>"
+   },
+   {
+    "name": "To",
+    "value": "me@gmail.com"
+   },
+   {
+    "name": "Subject",
+    "value": "Delivery Status Notification (Failure)"
+   },
+   {
+    "name": "Date",
+    "value": "Thu, 27 Nov 2026 10:00:00 +0000"
+   },
+   {
+    "name": "X-Failed-Recipients",
+    "value": "hr@acme.example.org"
+   }
+  ],
+  "parts": [
+   {
+    "mimeType": "text/plain",
+    "body": {
+     "data": "QWRkcmVzcyBub3QgZm91bmQKWW91ciBtZXNzYWdlIHdhc24ndCBkZWxpdmVyZWQgdG8gaHJAYWNtZS5leGFtcGxlLm9yZyBiZWNhdXNlIHRoZSBhZGRyZXNzIGNvdWxkbid0IGJlIGZvdW5kLCBvciBpcyB1bmFibGUgdG8gcmVjZWl2ZSBtYWlsLg"
+    }
+   },
+   {
+    "mimeType": "message/delivery-status",
+    "body": {
+     "data": "UmVwb3J0aW5nLU1UQTogZG5zOyBnb29nbGVtYWlsLmNvbQoKRmluYWwtUmVjaXBpZW50OiByZmM4MjI7IGhyQGFjbWUuZXhhbXBsZS5vcmcKQWN0aW9uOiBmYWlsZWQKU3RhdHVzOiA1LjEuMQpEaWFnbm9zdGljLUNvZGU6IHNtdHA7IDU1MCA1LjEuMSBUaGUgZW1haWwgYWNjb3VudCB0aGF0IHlvdSB0cmllZCB0byByZWFjaCBkb2VzIG5vdCBleGlzdC4"
+    }
+   },
+   {
+    "mimeType": "text/rfc822-headers",
+    "body": {
+     "data": "TWVzc2FnZS1JRDogPG9yaWdpbmFsLTEyM0BnbWFpbC5jb20-ClN1YmplY3Q6IEFwcGxpY2F0aW9uIGZvciBQeXRob24gRGV2ZWxvcGVyIOKAlCBUZXN0IFVzZXIK"
+    }
+   }
+  ]
+ }
+}

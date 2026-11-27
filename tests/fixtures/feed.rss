@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0"><channel><title>Example Jobs</title><link>https://feeds.example.org/</link><description>Jobs</description>
+<item><title>Omega Labs: Junior Web Developer</title><link>https://feeds.example.org/jobs/1?utm_source=rss</link>
+<guid>job-1</guid><pubDate>Wed, 26 Nov 2026 10:00:00 GMT</pubDate><description>&lt;p&gt;Fresher-friendly. HTML, CSS, JavaScript. Location: Remote (India)&lt;/p&gt;</description></item>
+<item><title>Omega Labs: Lead Architect</title><link>https://feeds.example.org/jobs/2</link><pubDate>Wed, 26 Nov 2026 10:00:00 GMT</pubDate><description>Lead</description></item>
+</channel></rss>

@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+{% from "macros.html" import icon, tip %}
+{% block title %}{{ job.title }}{% endblock %}
+{% block crumbs %}<a href="/jobs">Job Discovery</a> / {{ job.company }}{% endblock %}
+{% block content %}
+<div class="mb-5 flex flex-wrap items-start justify-between gap-4">
+  <div class="min-w-0">
+    <div class="flex flex-wrap items-center gap-2"><span class="{{ job.status | badge }}">{{ job.status }}</span>{% if job.fresher_eligible %}<span class="badge-green">Fresher-friendly</span>{% endif %}{% if job.origin == 'demo' %}<span class="badge-amber">Example data</span>{% endif %}</div>
+    <h1 class="mt-2">{{ job.title }}</h1>
+    <p class="mt-1 text-sm text-slate-600">{{ job.company }} · {{ job.location | nl }}{% if job.work_mode %} · <span class="capitalize">{{ job.work_mode }}</span>{% endif %}</p>
+  </div>
+  <div class="flex flex-wrap gap-2">
+    <a class="btn-primary" href="/jobs/{{ job.id }}/open" target="_blank" rel="noopener noreferrer">{{ icon("external", "h-4 w-4") }} Open official application</a>
+    {% for st, label in [("Saved", "Save"), ("Not Relevant", "Not relevant")] if job.status != st %}
+    <form method="post" action="/jobs/{{ job.id }}/status"><input type="hidden" name="csrf_token" value="{{ csrf }}"><input type="hidden" name="status" value="{{ st }}"><button class="btn-secondary">{{ label }}</button></form>
+    {% endfor %}
+  </div>
+</div>
+
+{% if duplicate_of %}<div class="alert-info mb-4">This posting has the same company, title and location as <a href="/jobs/{{ duplicate_of.id }}">job #{{ duplicate_of.id }}</a> from another URL and is marked Duplicate.</div>{% endif %}
+{% if job.status == "Expired" %}<div class="alert-warning mb-4">This job appears to be closed or no longer listed. {{ job.notes }}</div>{% endif %}
+
+<div class="grid gap-6 lg:grid-cols-3">
+  <div class="space-y-6 lg:col-span-2">
+    <section class="card">
+      <div class="card-header"><h2>Details</h2></div>
+      <dl class="kv card-body">
+        <dt>Experience</dt><dd>{{ job.experience_text or "Not listed" }}</dd>
+        <dt>Skills detected</dt><dd>{% for s in job.skills %}<span class="chip mr-1">{{ s }}</span>{% else %}Not listed{% endfor %}</dd>
+        <dt>Posted</dt><dd>{{ job.posted_at | localdate }}</dd>
+        <dt>Closes</dt><dd>{{ job.closes_at | localdate }}</dd>
+        <dt>Salary</dt><dd>{{ job.salary | nl }}</dd>
+        <dt>Official URL</dt><dd><a href="{{ job.apply_url or job.job_url }}" target="_blank" rel="noopener noreferrer" class="break-all">{{ job.apply_url or job.job_url }}</a></dd>
+        <dt>Source</dt><dd>{{ job.source_name }}{% if job.source_listing_url and job.source_listing_url.startswith('http') %} · <a href="{{ job.source_listing_url }}" target="_blank" rel="noopener noreferrer" class="break-all">{{ job.source_listing_url }}</a>{% endif %}</dd>
+        <dt>First seen</dt><dd>{{ job.first_seen_at | localdt }}</dd>
+        <dt>Last checked</dt><dd>{{ job.last_checked_at | localdt }}</dd>
+      </dl>
+    </section>
+    <section class="card">
+      <div class="card-header"><h2>Description</h2><span class="text-xs text-slate-500">as published by the source</span></div>
+      <div class="card-body max-h-[32rem] overflow-y-auto whitespace-pre-line text-sm leading-relaxed text-slate-700">{{ job.description or "Not listed" }}</div>
+    </section>
+  </div>
+
+  <div class="space-y-6">
+    <section class="card">
+      <div class="card-header"><h2>Relevance</h2><span class="{{ job.relevance_score | score_class }}">{{ job.relevance_score }}</span></div>
+      <ul class="card-body space-y-2 text-sm">
+        {% for r in job.relevance_reasons %}
+        <li><div class="flex justify-between"><span class="font-medium">{{ r.factor }}</span><span class="text-slate-500">{{ r.points }}/{{ r.max }}</span></div>
+          <p class="text-xs text-slate-500">{{ r.detail }}</p></li>
+        {% endfor %}
+      </ul>
+    </section>
+
+    <section class="card">
+      <div class="card-header"><h2>Apply</h2></div>
+      <div class="card-body space-y-4 text-sm">
+        <ol class="list-decimal space-y-1 pl-5 text-slate-600">
+          <li>Open the official link and apply on the employer's site.</li>
+          <li>Come back and record it below.</li>
+          <li>If a public recruitment email exists, create a draft and review it.</li>
+        </ol>
+        <form method="post" action="/jobs/{{ job.id }}/applied" class="space-y-3">
+          <input type="hidden" name="csrf_token" value="{{ csrf }}">
+          <div class="grid grid-cols-2 gap-3">
+            <div><label class="label" for="applied_on">Date applied</label><input class="input" type="date" id="applied_on" name="applied_on" value="{{ (app.portal_applied_at if app and app.portal_applied_at else today).isoformat() }}"></div>
+            <div><label class="label" for="next_followup_on">Next follow-up</label><input class="input" type="date" id="next_followup_on" name="next_followup_on" value="{{ app.next_followup_on.isoformat() if app and app.next_followup_on else '' }}"></div>
+          </div>
+          <div><label class="label" for="portal_reference">Portal confirmation / reference</label><input class="input" id="portal_reference" name="portal_reference" value="{{ app.portal_reference if app else '' }}"></div>
+          <div><label class="label" for="notes">Notes</label><textarea class="textarea" id="notes" name="notes" rows="2">{{ app.notes if app else '' }}</textarea></div>
+          <button class="btn-success w-full">{{ icon("check", "h-4 w-4") }} {% if app and app.portal_applied_at %}Update application record{% else %}Mark applied{% endif %}</button>
+        </form>
+        {% if app %}<a href="/applications/{{ app.id }}" class="block text-center text-xs">View application timeline →</a>{% endif %}
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-header"><h2>Recruitment email</h2></div>
+      <div class="card-body text-sm">
+        {% if job.recruitment_email %}
+          <p class="font-medium text-slate-900">{{ job.recruitment_email }}</p>
+          <p class="mt-1 text-xs text-slate-500">Provenance: {% if job.recruitment_email_source_url.startswith('http') %}<a href="{{ job.recruitment_email_source_url }}" target="_blank" rel="noopener noreferrer" class="break-all">{{ job.recruitment_email_source_url }}</a>{% else %}{{ job.recruitment_email_source_url }}{% endif %}<br>Found {{ job.recruitment_email_found_at | localdt }}</p>
+          <form method="post" action="/jobs/{{ job.id }}/draft" class="mt-3"><input type="hidden" name="csrf_token" value="{{ csrf }}"><button class="btn-primary w-full">{{ icon("pen", "h-4 w-4") }} Create email draft</button></form>
+          <p class="help">Nothing is sent until you review and approve the draft.</p>
+        {% else %}
+          <p class="text-slate-500">Not listed. ApplyFlow never guesses recruiter addresses. If you find one published on an official page, add it via <a href="/contacts">Contact Import</a> with its source URL.</p>
+        {% endif %}
+      </div>
+    </section>
+
+    <section class="card" id="resume-match">
+      <div class="card-header"><h2>Resume match</h2>{{ tip("Deterministic: skills overlap (60), role tags (25), title similarity (15).") }}</div>
+      <div class="card-body">{% include "resumes/_compare.html" %}</div>
+    </section>
+  </div>
+</div>
+{% endblock %}

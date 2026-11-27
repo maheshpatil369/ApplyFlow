@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% from "macros.html" import icon, empty %}
+{% block title %}Sources{% endblock %}
+{% block crumbs %}Sources{% endblock %}
+{% block content %}
+<div class="mb-5 flex flex-wrap items-end justify-between gap-3">
+  <div><h1>Sources</h1><p class="mt-1 text-sm text-slate-500">Only compliant sources: official public job-board APIs, publisher feeds, and structured data on career pages (robots.txt enforced). No LinkedIn/Indeed/Naukri/Glassdoor scraping.</p></div>
+  <form method="post" action="/jobs/discover"><input type="hidden" name="csrf_token" value="{{ csrf }}"><button class="btn-primary">{{ icon("refresh", "h-4 w-4") }} Run all now</button></form>
+</div>
+
+<section class="card mb-6">
+  <div class="card-header"><h2>Source health</h2><a href="/sources" class="text-xs">Refresh</a></div>
+  {% if sources %}
+  <div class="table-wrap"><table class="table">
+    <thead><tr><th>Source</th><th>Status</th><th class="hidden md:table-cell">Last run</th><th class="hidden md:table-cell">New last run</th><th class="hidden lg:table-cell">Next run</th><th></th></tr></thead>
+    <tbody class="divide-y divide-slate-100">{% for s in sources %}
+      <tr>
+        <td><a href="/sources/{{ s.id }}" class="font-medium text-slate-900">{{ s.name }}</a><div class="text-xs text-slate-500">{{ s.adapter_type }}</div></td>
+        <td>{% if s.running_since %}<span class="badge-blue">Running</span>{% elif s.paused %}<span class="badge-amber">Paused</span>{% elif s.last_error %}<span class="badge-red">Error</span>{% elif s.last_success_at %}<span class="badge-green">Healthy</span>{% else %}<span class="badge-slate">Not run yet</span>{% endif %}
+          {% if s.last_error %}<p class="mt-1 max-w-xs truncate text-xs text-red-700" title="{{ s.last_error }}">{{ s.last_error }}</p>{% endif %}
+          {% if s.paused and s.pause_reason %}<p class="mt-1 max-w-xs text-xs text-amber-700">{{ s.pause_reason }}</p>{% endif %}</td>
+        <td class="hidden text-xs md:table-cell">{{ s.last_run_at | localdt if s.last_run_at else "—" }}</td>
+        <td class="hidden text-sm md:table-cell">{{ s.last_found_count }}</td>
+        <td class="hidden text-xs lg:table-cell">{{ s.next_run_at | localdt if s.next_run_at else "Next scheduled run" }}</td>
+        <td class="whitespace-nowrap text-right">
+          <form method="post" action="/sources/{{ s.id }}" class="inline"><input type="hidden" name="csrf_token" value="{{ csrf }}"><input type="hidden" name="action" value="{{ 'resume' if s.paused else 'pause' }}"><button class="btn-ghost btn-sm">{{ icon("play" if s.paused else "pause", "h-4 w-4") }} {{ "Resume" if s.paused else "Pause" }}</button></form>
+          {% if not s.paused %}<form method="post" action="/sources/{{ s.id }}/run" class="inline"><input type="hidden" name="csrf_token" value="{{ csrf }}"><button class="btn-secondary btn-sm">Run now</button></form>{% endif %}
+        </td>
+      </tr>
+    {% endfor %}</tbody></table></div>
+  {% else %}<div class="p-5">{{ empty("No sources yet", "Add the job boards of companies you want to work for. Many companies publish openings on Greenhouse, Lever, Ashby or SmartRecruiters.", None, None, "rss") }}</div>{% endif %}
+</section>
+
+<h2 class="mb-3">Add a source</h2>
+<div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+  {% for a in adapters %}
+  <a href="/sources/new?type={{ a.adapter_type }}" class="card card-body block no-underline hover:border-brand-300">
+    <div class="flex items-center justify-between gap-2"><h3>{{ a.label }}</h3><span class="badge-slate">{{ a.kind.replace('_', ' ') }}</span></div>
+    <p class="mt-2 line-clamp-3 text-xs text-slate-500">{{ a.terms_notes }}</p>
+  </a>
+  {% endfor %}
+  <a href="/jobs/new" class="card card-body block no-underline hover:border-brand-300"><h3>Manual URL import</h3><p class="mt-2 text-xs text-slate-500">For sites that don't permit automated access: paste the official job URL and details yourself.</p></a>
+  <a href="/contacts" class="card card-body block no-underline hover:border-brand-300"><h3>CSV / XLSX job list</h3><p class="mt-2 text-xs text-slate-500">Import a spreadsheet of job leads or company career URLs with column mapping and preview.</p></a>
+</div>
+{% endblock %}

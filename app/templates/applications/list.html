@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% from "macros.html" import empty, icon %}
+{% block title %}Job Applications{% endblock %}
+{% block crumbs %}Job Applications{% endblock %}
+{% block content %}
+<div class="mb-5 flex flex-wrap items-end justify-between gap-3">
+  <div><h1>Job Applications</h1><p class="mt-1 text-sm text-slate-500">Everything you've applied to or emailed about, with its full timeline.</p></div>
+  <div class="flex gap-2">
+    <a class="btn-secondary btn-sm" href="/export/applications.csv">{{ icon("download", "h-4 w-4") }} CSV</a>
+    <a class="btn-secondary btn-sm" href="/export/applications.xlsx">{{ icon("download", "h-4 w-4") }} XLSX</a>
+    <a class="btn-primary btn-sm" href="/applications/new">{{ icon("plus", "h-4 w-4") }} New record</a>
+  </div>
+</div>
+<form method="get" class="card card-body mb-4 flex flex-wrap items-end gap-3">
+  <div class="min-w-[14rem] flex-1"><label class="label" for="q">Search</label><input class="input" id="q" name="q" value="{{ q }}" placeholder="Company or title"></div>
+  <div><label class="label" for="status">Email status</label><select class="select" id="status" name="status"><option value="">Any</option>{% for s in statuses %}<option {% if s == status %}selected{% endif %}>{{ s }}</option>{% endfor %}</select></div>
+  <button class="btn-secondary">Filter</button>
+</form>
+{% if apps %}
+<div class="card table-wrap">
+  <table class="table">
+    <thead><tr><th>Application</th><th class="hidden md:table-cell">Applied on portal</th><th>Email</th><th class="hidden md:table-cell">Follow-up</th><th class="hidden lg:table-cell">Updated</th></tr></thead>
+    <tbody class="divide-y divide-slate-100">
+      {% for a in apps %}
+      <tr>
+        <td><a class="font-medium text-slate-900" href="/applications/{{ a.id }}">{{ a.job_title }}</a><div class="text-xs text-slate-500">{{ a.company }}{% if a.contact %} · {{ a.contact.email }}{% endif %}</div></td>
+        <td class="hidden text-sm md:table-cell">{{ a.portal_applied_at | localdate if a.portal_applied_at else "—" }}{% if a.portal_reference %}<div class="text-xs text-slate-500">ref {{ a.portal_reference }}</div>{% endif %}</td>
+        <td><span class="{{ a.email_status | badge }}">{{ a.email_status if a.email_status != 'None' else 'No email' }}</span></td>
+        <td class="hidden text-xs text-slate-600 md:table-cell">{{ a.followup_status.replace('_', ' ') }}{% if a.next_followup_on %}<br>next {{ a.next_followup_on | localdate }}{% endif %}</td>
+        <td class="hidden text-xs text-slate-500 lg:table-cell">{{ a.updated_at | ago }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+{{ empty("No applications yet", "Open a job, apply on the official site, then click “Mark applied”.", "/jobs", "Browse jobs", "briefcase") }}
+{% endif %}
+{% endblock %}

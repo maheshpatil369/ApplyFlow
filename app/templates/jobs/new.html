@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}Add job{% endblock %}
+{% block crumbs %}<a href="/jobs">Job Discovery</a> / Add manually{% endblock %}
+{% block content %}
+<div class="mx-auto max-w-3xl">
+  <h1>Add a job manually</h1>
+  <p class="mt-1 text-sm text-slate-500">For postings on sites that don't allow automated access (LinkedIn, Naukri, Indeed …): paste the official URL and details yourself. For bulk lists use <a href="/contacts">CSV/XLSX import</a>.</p>
+  <form method="post" action="/jobs/new" class="card card-body mt-5 space-y-4">
+    <input type="hidden" name="csrf_token" value="{{ csrf }}">
+    <div><label class="label" for="job_url">Official job URL *</label><input class="input" id="job_url" name="job_url" type="url" required placeholder="https://company.com/careers/job/123"></div>
+    <label class="flex items-start gap-2 text-sm"><input class="check mt-0.5" type="checkbox" name="fetch_structured" value="1">
+      <span>Try to read structured job data (schema.org JSON-LD) from this URL — one request, robots.txt respected. Fields you type below take priority.</span></label>
+    <div class="grid gap-4 sm:grid-cols-2">
+      <div><label class="label" for="title">Job title</label><input class="input" id="title" name="title"></div>
+      <div><label class="label" for="company">Company</label><input class="input" id="company" name="company"></div>
+      <div><label class="label" for="location">Location</label><input class="input" id="location" name="location" placeholder="Bengaluru / Remote (India)"></div>
+      <div class="grid grid-cols-2 gap-3">
+        <div><label class="label" for="posted_at">Posted</label><input class="input" type="date" id="posted_at" name="posted_at"></div>
+        <div><label class="label" for="closes_at">Closes</label><input class="input" type="date" id="closes_at" name="closes_at"></div>
+      </div>
+    </div>
+    <div><label class="label" for="description">Description</label><textarea class="textarea" id="description" name="description" rows="8"></textarea></div>
+    <fieldset class="rounded-lg border border-slate-200 p-4">
+      <legend class="px-1 text-sm font-medium">Recruitment email (optional)</legend>
+      <div class="grid gap-4 sm:grid-cols-2">
+        <div><label class="label" for="recruitment_email">Email exactly as published</label><input class="input" id="recruitment_email" name="recruitment_email" type="email"></div>
+        <div><label class="label" for="recruitment_email_source">Public page where it is published *</label><input class="input" id="recruitment_email_source" name="recruitment_email_source" type="url" placeholder="https://"></div>
+      </div>
+      <p class="help">Required for provenance. Do not enter guessed addresses.</p>
+    </fieldset>
+    <div class="flex justify-end gap-2"><a href="/jobs" class="btn-ghost">Cancel</a><button class="btn-primary">Add job</button></div>
+  </form>
+</div>
+{% endblock %}

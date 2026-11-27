@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% from "macros.html" import icon, tip %}
+{% block title %}Job Discovery{% endblock %}
+{% block crumbs %}Job Discovery{% endblock %}
+{% block content %}
+<div class="mb-5 flex flex-wrap items-end justify-between gap-3">
+  <div>
+    <h1>Job Discovery</h1>
+    <p class="mt-1 text-sm text-slate-500"><strong class="text-slate-700">{{ today_count }}</strong> new relevant leads today · target {{ target[0] }}–{{ target[1] }} {{ tip("Counts only jobs that passed your filters. ApplyFlow never fabricates leads to hit a target.") }}</p>
+  </div>
+  <div class="flex flex-wrap gap-2">
+    <a href="/jobs/new" class="btn-secondary">{{ icon("plus", "h-4 w-4") }} Add job manually</a>
+    <form method="post" action="/jobs/discover"><input type="hidden" name="csrf_token" value="{{ csrf }}"><button class="btn-primary">{{ icon("refresh", "h-4 w-4") }} Run discovery now</button></form>
+  </div>
+</div>
+
+<form class="card card-body mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-6" method="get" action="/jobs"
+      hx-get="/jobs" hx-target="#job-table" hx-swap="outerHTML" hx-push-url="true" hx-trigger="change, keyup changed delay:400ms from:#q, submit" hx-indicator="#job-loading">
+  <div class="lg:col-span-2"><label class="label" for="q">Search</label><input class="input" id="q" name="q" value="{{ f.q }}" placeholder="Title, company or location" autocomplete="off"></div>
+  <div><label class="label" for="status">Status</label><select class="select" id="status" name="status">
+    <option value="active" {% if status == 'active' %}selected{% endif %}>Active (new, reviewed, saved)</option>
+    {% for s in statuses %}<option {% if status == s %}selected{% endif %}>{{ s }}</option>{% endfor %}
+    <option value="all" {% if status == 'all' %}selected{% endif %}>All</option></select></div>
+  <div><label class="label" for="source">Source</label><select class="select" id="source" name="source"><option value="">All sources</option>
+    {% for s in sources %}<option value="{{ s.id }}" {% if f.source == s.id|string %}selected{% endif %}>{{ s.name }}</option>{% endfor %}</select></div>
+  <div><label class="label" for="mode">Work mode</label><select class="select" id="mode" name="mode"><option value="">Any</option>
+    {% for m in ["remote", "hybrid", "onsite"] %}<option {% if f.mode == m %}selected{% endif %}>{{ m }}</option>{% endfor %}</select></div>
+  <div><label class="label" for="sort">Sort</label><select class="select" id="sort" name="sort">
+    {% for k, l in [("score", "Relevance"), ("newest", "First seen"), ("posted", "Posted date"), ("company", "Company")] %}<option value="{{ k }}" {% if (f.sort or 'score') == k %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+  <div class="flex flex-wrap items-center gap-4 sm:col-span-2 lg:col-span-6">
+    <label class="flex items-center gap-2 text-sm"><input class="check" type="checkbox" name="fresher" value="yes" {% if f.fresher == 'yes' %}checked{% endif %}> Fresher-eligible only</label>
+    <label class="flex items-center gap-2 text-sm"><input class="check" type="checkbox" name="today" value="1" {% if f.today == '1' %}checked{% endif %}> First seen today</label>
+    <label class="flex items-center gap-2 text-sm">Min score <input class="input w-20 py-1" type="number" min="0" max="100" name="min_score" value="{{ f.min_score }}"></label>
+    <span id="job-loading" class="htmx-indicator text-xs text-slate-500">Loading…</span>
+    <noscript><button class="btn-secondary btn-sm">Apply filters</button></noscript>
+  </div>
+</form>
+{% include "jobs/_table.html" %}
+{% endblock %}

@@ -1,0 +1,11 @@
+<div class="space-y-3 text-slate-800">
+  {% for e in res.errors %}<div class="alert-error text-xs">{{ e }}</div>{% endfor %}
+  {% for w in res.warnings %}<div class="alert-warning text-xs">{{ w }}</div>{% endfor %}
+  <p class="text-xs uppercase tracking-wide text-slate-500">Subject</p>
+  <p class="font-medium">{{ res.subject or "—" }}</p>
+  <div class="mail-preview">{{ res.body }}</div>
+  <p class="text-xs text-slate-500">{{ lint.word_count }} words</p>
+  {% for w in lint.warnings %}<p class="text-xs text-amber-700">⚠ {{ w }}</p>{% endfor %}
+  {% for e in lint.errors %}<p class="text-xs text-red-700">✕ {{ e }}</p>{% endfor %}
+  {% if res.dropped %}<details class="text-xs"><summary class="text-brand-700">Omitted sentences</summary><ul class="mt-1 list-disc pl-4 text-slate-500">{% for s in res.dropped %}<li>{{ s }}</li>{% endfor %}</ul></details>{% endif %}
+</div>

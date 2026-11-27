@@ -1,0 +1,102 @@
+{% extends "base.html" %}
+{% from "macros.html" import icon, tip %}
+{% block title %}Draft #{{ d.id }}{% endblock %}
+{% block crumbs %}<a href="/queue">Sending Queue</a> / Draft #{{ d.id }}{% endblock %}
+{% block content %}
+{% set editable = d.status in ("draft", "failed") %}
+{% set gmail_addr = gmail_state.email_address if gmail_state else "" %}
+<div class="mb-5 flex flex-wrap items-start justify-between gap-3">
+  <div><div class="flex gap-2"><span class="{{ d.status | badge }}">{{ d.status.replace('_', ' ') }}</span><span class="badge-slate">{{ d.kind }}</span></div>
+    <h1 class="mt-2">{{ d.application.job_title }} · {{ d.application.company }}</h1>
+    <p class="text-sm text-slate-500"><a href="/applications/{{ d.application_id }}">Application timeline</a>{% if d.template %} · template “{{ d.template.name }}”{% endif %}</p></div>
+  {% if editable %}<form method="post" action="/drafts/{{ d.id }}/cancel" data-confirm="Cancel this draft?"><input type="hidden" name="csrf_token" value="{{ csrf }}"><button class="btn-ghost">Cancel draft</button></form>{% endif %}
+</div>
+
+{% if d.last_error %}<div class="alert-error mb-4">{{ icon("alert", "h-5 w-5 shrink-0") }}<div><strong>Last attempt:</strong> {{ d.last_error }}</div></div>{% endif %}
+{% if d.status == "sent" %}<div class="alert-success mb-4">Sent — accepted by Gmail on {{ d.sent_at | localdt }} (Gmail ID {{ d.gmail_message_id }}). Acceptance does not guarantee inbox delivery.</div>{% endif %}
+{% if d.status == "gmail_draft" %}<div class="alert-info mb-4">Created as a draft in your Gmail Drafts folder. Nothing was sent. Send it from Gmail when you're ready; sync will detect it.</div>{% endif %}
+{% if d.render_warnings %}<div class="alert-warning mb-4"><ul class="list-disc pl-4">{% for w in d.render_warnings %}<li>{{ w }}</li>{% endfor %}</ul></div>{% endif %}
+
+<div class="grid gap-6 lg:grid-cols-3">
+  <div class="space-y-6 lg:col-span-2">
+    <form method="post" action="/drafts/{{ d.id }}" class="card">
+      <input type="hidden" name="csrf_token" value="{{ csrf }}">
+      <div class="card-header"><h2>Edit</h2><span id="wc" class="text-xs text-slate-500">{{ word_count }} words</span></div>
+      <fieldset class="card-body space-y-4" {% if not editable %}disabled{% endif %}>
+        <div><label class="label">To</label><p class="text-sm font-medium">{{ d.to_email }} <a class="ml-1 text-xs font-normal" href="/contacts/{{ d.contact_id }}">contact &amp; provenance</a></p></div>
+        <div><label class="label" for="subject">Subject</label><input class="input" id="subject" name="subject" value="{{ d.subject }}" maxlength="300" required></div>
+        <div><label class="label" for="body_text">Message</label><textarea class="textarea" id="body_text" name="body_text" rows="14" data-wordcount="#wc" required>{{ d.body_text }}</textarea>
+          <p class="help">Plain text. A clean HTML alternative is generated from it automatically.</p></div>
+        <fieldset>
+          <legend class="label">Attachment {{ tip("Only the resume you pick here is attached. If match confidence is low you must choose explicitly.") }}</legend>
+          {% if rec.reason %}<p class="mb-2 text-xs {% if rec.requires_choice %}text-amber-700{% else %}text-emerald-700{% endif %}">{{ rec.reason }}</p>{% endif %}
+          {% set scores = {} %}{% for m in rec.get('matches', []) %}{% set _ = scores.update({m.resume_id: m}) %}{% endfor %}
+          <div class="space-y-2">
+            {% for r in resumes if r.is_active or r.id == d.resume_id %}
+            {% set m = scores.get(r.id) %}
+            <label class="flex items-start gap-3 rounded-lg border p-3 text-sm {% if d.attach_resume and d.resume_id == r.id %}border-brand-300 bg-brand-50/50{% else %}border-slate-200{% endif %}">
+              <input class="check mt-0.5" type="radio" name="resume_choice" value="{{ r.id }}" {% if d.attach_resume and d.resume_id == r.id and not d.resume_choice_required %}checked{% endif %} required>
+              <span class="flex-1"><span class="font-medium">{{ r.label }}</span> <span class="text-xs text-slate-500">{{ r.attachment_filename }} · {{ r.size_bytes | filesize }}</span>
+                {% if m %}<span class="block text-xs text-slate-500">Match {{ m.score }} · matched: {{ m.matched_skills | join(', ') or 'none' }}{% if m.missing_skills %} · missing: {{ m.missing_skills[:6] | join(', ') }}{% endif %}</span>{% endif %}</span>
+              {% if m and r.id == rec.recommended_id %}<span class="badge-blue">Suggested</span>{% endif %}
+            </label>
+            {% endfor %}
+            <label class="flex items-center gap-3 rounded-lg border border-slate-200 p-3 text-sm"><input class="check" type="radio" name="resume_choice" value="none" {% if not d.attach_resume and not d.resume_choice_required %}checked{% endif %}> No attachment</label>
+          </div>
+          {% if d.resume_choice_required %}<p class="mt-2 text-xs font-medium text-amber-700">Choose a resume (or “No attachment”) and save — ApplyFlow will not pick one silently.</p>{% endif %}
+        </fieldset>
+        {% if editable %}<div class="flex justify-end"><button class="btn-primary">Save changes</button></div>{% endif %}
+      </fieldset>
+    </form>
+
+    <section class="card" id="preview">
+      <div class="card-header"><h2>Final preview</h2><span class="text-xs text-slate-500">exactly what will be sent</span></div>
+      <div class="card-body space-y-3">
+        <dl class="kv">
+          <dt>From</dt><dd>{{ profile.full_name or "(add your name in Settings)" }} &lt;{{ gmail_addr or "Gmail not connected" }}&gt;</dd>
+          <dt>To</dt><dd>{% if profile.send_mode == "test_self" %}<s class="text-slate-400">{{ d.to_email }}</s> → {{ gmail_addr }} <span class="badge-amber">test</span>{% else %}{{ d.to_email }}{% endif %}</dd>
+          <dt>Subject</dt><dd>{% if profile.send_mode == "test_self" %}[TEST] {% endif %}{{ d.subject }}</dd>
+          <dt>Attachment</dt><dd>{% if d.attach_resume and d.resume %}{{ icon("doc", "inline h-4 w-4") }} {{ d.resume.attachment_filename }} ({{ d.resume.size_bytes | filesize }}) — “{{ d.resume.label }}”{% else %}None{% endif %}</dd>
+          {% if d.in_reply_to %}<dt>Threading</dt><dd class="text-xs">Reply in original Gmail thread{% if d.thread_id %} ({{ d.thread_id }}){% endif %}</dd>{% endif %}
+        </dl>
+        <div class="mail-preview">{{ d.body_text }}</div>
+        <details class="text-xs"><summary class="text-brand-700">HTML alternative (source)</summary><pre class="mt-2 max-h-60 overflow-auto whitespace-pre-wrap rounded bg-slate-50 p-3 text-slate-600">{{ html_preview }}</pre></details>
+      </div>
+    </section>
+    {% if d.revisions | length > 1 %}
+    <details class="card"><summary class="card-header"><h2>Draft history ({{ d.revisions | length }})</h2><span class="text-xs text-brand-700">Show</span></summary>
+      <ul class="divide-y divide-slate-100 text-sm">{% for rv in d.revisions | reverse %}<li class="px-5 py-3"><p class="text-xs text-slate-500">{{ rv.created_at | localdt }} · {{ rv.reason }}</p><p class="font-medium">{{ rv.subject }}</p><p class="line-clamp-2 text-xs text-slate-600">{{ rv.body_text[:240] }}</p></li>{% endfor %}</ul></details>
+    {% endif %}
+  </div>
+
+  <aside class="space-y-6">
+    <section class="card">
+      <div class="card-header"><h2>Checks</h2></div>
+      <div class="card-body space-y-3 text-sm">
+        {% if chk.blockers %}<ul class="space-y-1.5">{% for b in chk.blockers %}<li class="flex gap-2 text-red-700">{{ icon("x", "h-4 w-4 mt-0.5 shrink-0") }}<span>{{ b }}</span></li>{% endfor %}</ul>
+        {% else %}<p class="flex gap-2 text-emerald-700">{{ icon("check", "h-4 w-4 mt-0.5") }} No blocking issues.</p>{% endif %}
+        {% if chk.warnings %}<ul class="space-y-1.5 border-t border-slate-100 pt-3">{% for w in chk.warnings %}<li class="flex gap-2 text-amber-800">{{ icon("alert", "h-4 w-4 mt-0.5 shrink-0") }}<span>{{ w }}</span></li>{% endfor %}</ul>{% endif %}
+        <p class="border-t border-slate-100 pt-3 text-xs text-slate-500">Live sends today: {{ chk.sent_today }} / {{ chk.cap }}</p>
+      </div>
+    </section>
+    {% if d.status in ("draft", "failed", "unknown") %}
+    <form method="post" action="/drafts/{{ d.id }}/send" class="card card-body space-y-3" data-once>
+      <input type="hidden" name="csrf_token" value="{{ csrf }}">
+      <input type="hidden" name="content_hash" value="{{ hash }}">
+      <h2>Approve</h2>
+      <p class="text-sm text-slate-600">
+        {% if profile.send_mode == "live" %}This sends <strong>one email</strong> to <strong>{{ d.to_email }}</strong> from your Gmail.
+        {% elif profile.send_mode == "test_self" %}This sends a <strong>test copy to your own address</strong> ({{ gmail_addr or "not connected" }}). The recruiter is not emailed.
+        {% else %}This creates a <strong>draft in your Gmail</strong>. Nothing is sent.{% endif %}
+      </p>
+      <label class="flex items-start gap-2 text-sm"><input class="check mt-0.5" type="checkbox" name="confirm_reviewed" value="1" data-enables="#approve-btn" {% if chk.blockers %}disabled{% endif %}>
+        <span>I reviewed the recipient, subject, message and attachment above and approve this specific email.</span></label>
+      <button id="approve-btn" class="{% if profile.send_mode == 'live' %}btn-success{% else %}btn-primary{% endif %} w-full" disabled data-busy="Sending…">
+        {{ icon("send", "h-4 w-4") }} {% if profile.send_mode == "live" %}Approve &amp; send{% elif profile.send_mode == "test_self" %}Approve &amp; send test to myself{% else %}Approve &amp; create Gmail draft{% endif %}</button>
+      <p class="help">“Sent” means accepted by Gmail. No tool can guarantee inbox placement, opens or replies.</p>
+      {% if editable %}<p class="help">Edited something? Save first — approval is tied to the exact content shown in the preview.</p>{% endif %}
+    </form>
+    {% endif %}
+  </aside>
+</div>
+{% endblock %}

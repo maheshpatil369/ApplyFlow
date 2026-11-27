@@ -1,0 +1,159 @@
+"""FastAPI application factory."""
+
+from __future__ import annotations
+
+import logging
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse, RedirectResponse, Response
+from fastapi.staticfiles import StaticFiles
+from starlette.exceptions import HTTPException as StarletteHTTPException
+from starlette.middleware.sessions import SessionMiddleware
+
+from app.config import get_settings
+from app.deps import LoginRequired, is_htmx, render
+
+STATIC_DIR = Path(__file__).resolve().parent / "static"
+
+
+class _RedactFilter(logging.Filter):
+    def filter(self, record: logging.LogRecord) -> bool:
+        msg = str(record.getMessage())
+        for marker in ("refresh_token", "access_token", "client_secret", "code_verifier"):
+            if marker in msg:
+                record.msg = "[redacted log line containing credentials]"
+                record.args = ()
+                break
+        return True
+
+
+def _configure_logging() -> None:
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    for name in ("", "uvicorn.access", "httpx", "applyflow"):
+        logging.getLogger(name).addFilter(_RedactFilter())
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    from app.services import scheduler
+
+    if get_settings().auto_migrate:
+        from app.cli import migrate
+
+        migrate()
+    scheduler.start()
+    try:
+        yield
+    finally:
+        scheduler.shutdown()
+
+
+def create_app() -> FastAPI:
+    settings = get_settings()
+    _configure_logging()
+    if settings.is_production:
+        problems = settings.production_problems()
+        if problems:
+            raise RuntimeError("Refusing to start in production:\n- " + "\n- ".join(problems))
+    settings.ensure_dirs()
+
+    app = FastAPI(
+        title="ApplyFlow",
+        docs_url=None if settings.is_production else "/api/docs",
+        redoc_url=None,
+        openapi_url=None if settings.is_production else "/api/openapi.json",
+        lifespan=lifespan,
+    )
+
+    @app.middleware("http")
+    async def security_headers(request: Request, call_next):  # type: ignore[no-untyped-def]
+        response: Response = await call_next(request)
+        h = response.headers
+        h.setdefault(
+            "Content-Security-Policy",
+            "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; "
+            "connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; object-src 'none'; "
+            "form-action 'self' https://accounts.google.com",
+        )
+        h.setdefault("X-Content-Type-Options", "nosniff")
+        h.setdefault("X-Frame-Options", "DENY")
+        h.setdefault("Referrer-Policy", "same-origin")
+        h.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=()")
+        h.setdefault("Cross-Origin-Opener-Policy", "same-origin")
+        if settings.cookie_secure:
+            h.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+        if not request.url.path.startswith("/static/"):
+            h.setdefault("Cache-Control", "no-store")
+        return response
+
+    app.add_middleware(
+        SessionMiddleware,
+        secret_key=settings.secret_key,
+        session_cookie="applyflow_session",
+        max_age=settings.session_max_age_hours * 3600,
+        same_site="lax",
+        https_only=settings.cookie_secure,
+    )
+
+    app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+
+    from app.routers import (
+        applications,
+        auth,
+        contacts,
+        followups,
+        gmail_oauth,
+        jobs,
+        overview,
+        resumes,
+        sources,
+        studio,
+        tracking,
+    )
+    from app.routers import (
+        settings as settings_router,
+    )
+
+    for module in (
+        auth,
+        overview,
+        jobs,
+        applications,
+        contacts,
+        resumes,
+        studio,
+        followups,
+        tracking,
+        sources,
+        settings_router,
+        gmail_oauth,
+    ):
+        app.include_router(module.router)
+
+    @app.get("/healthz", include_in_schema=False)
+    def healthz() -> JSONResponse:
+        return JSONResponse({"status": "ok"})
+
+    @app.exception_handler(LoginRequired)
+    async def _login_required(request: Request, exc: LoginRequired) -> Response:
+        if is_htmx(request):
+            return Response(status_code=401, headers={"HX-Redirect": "/login"})
+        nxt = request.url.path if request.method == "GET" else "/"
+        return RedirectResponse(f"/login?next={nxt}", status_code=303)
+
+    @app.exception_handler(StarletteHTTPException)
+    async def _http_error(request: Request, exc: StarletteHTTPException) -> Response:
+        if request.url.path.startswith("/api/") or request.headers.get("accept", "").startswith("application/json"):
+            return JSONResponse({"detail": exc.detail}, status_code=exc.status_code)
+        if is_htmx(request):
+            return Response(str(exc.detail), status_code=exc.status_code, media_type="text/plain")
+        return render(request, None, "error.html", {"status": exc.status_code, "detail": exc.detail}, status_code=exc.status_code)
+
+    return app
+
+
+app = create_app()

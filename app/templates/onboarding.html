@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}Set up your profile{% endblock %}
+{% block crumbs %}Onboarding{% endblock %}
+{% block content %}
+<div class="mx-auto max-w-3xl">
+  <h1>Set up your profile</h1>
+  <p class="mt-1 text-sm text-slate-500">Nothing is pre-filled about you. You can change everything later in Settings.</p>
+  <ol class="mt-5 grid grid-cols-2 gap-2 sm:grid-cols-4" aria-label="Progress">
+    {% for s in steps %}
+    <li class="rounded-lg border px-3 py-2 text-xs font-medium {% if loop.index == step %}border-brand-300 bg-brand-50 text-brand-800{% elif loop.index < step %}border-emerald-200 bg-emerald-50 text-emerald-800{% else %}border-slate-200 bg-white text-slate-500{% endif %}" {% if loop.index == step %}aria-current="step"{% endif %}>
+      <span class="block text-[10px] uppercase tracking-wide opacity-70">Step {{ loop.index }}</span>{{ s }}</li>
+    {% endfor %}
+  </ol>
+  <form method="post" action="/onboarding" class="card card-body mt-5">
+    <input type="hidden" name="csrf_token" value="{{ csrf }}">
+    <input type="hidden" name="step" value="{{ step }}">
+    {% set section = {1: "about", 2: "roles", 3: "locations", 4: "skills"}[step] %}
+    {% include "partials/profile_fields.html" %}
+    <div class="mt-6 flex items-center justify-between border-t border-slate-100 pt-4">
+      {% if step > 1 %}<a class="btn-ghost" href="/onboarding?step={{ step - 1 }}">Back</a>{% else %}<a class="btn-ghost" href="/">Skip for now</a>{% endif %}
+      <button class="btn-primary">{% if step < steps|length %}Save &amp; continue{% else %}Finish{% endif %}</button>
+    </div>
+  </form>
+</div>
+{% endblock %}

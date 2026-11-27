@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}{{ r.label }}{% endblock %}
+{% block crumbs %}<a href="/resumes">Resume Library</a> / {{ r.label }}{% endblock %}
+{% block content %}
+<div class="mb-5 flex flex-wrap items-start justify-between gap-3">
+  <div><h1>{{ r.label }}</h1><p class="mt-1 text-sm text-slate-500">{{ r.original_filename }} · {{ r.size_bytes | filesize }} · uploaded {{ r.created_at | localdate }} · SHA-256 <code class="text-xs">{{ r.sha256[:12] }}…</code></p></div>
+  <div class="flex gap-2">
+    <a class="btn-secondary" href="/resumes/{{ r.id }}/download">Download</a>
+    <form method="post" action="/resumes/{{ r.id }}/reparse"><input type="hidden" name="csrf_token" value="{{ csrf }}"><button class="btn-secondary">Re-parse</button></form>
+    <form method="post" action="/resumes/{{ r.id }}/delete" data-confirm="Delete this resume and its file permanently?"><input type="hidden" name="csrf_token" value="{{ csrf }}"><button class="btn-danger">Delete</button></form>
+  </div>
+</div>
+<div class="grid gap-6 lg:grid-cols-3">
+  <form method="post" action="/resumes/{{ r.id }}" class="card card-body space-y-4">
+    <input type="hidden" name="csrf_token" value="{{ csrf }}">
+    <div><label class="label" for="label">Label</label><input class="input" id="label" name="label" value="{{ r.label }}"></div>
+    <div><label class="label" for="attachment_filename">Attachment filename</label><input class="input" id="attachment_filename" name="attachment_filename" value="{{ r.attachment_filename }}"><p class="help">Sanitized automatically, e.g. Firstname_Lastname_Resume.pdf</p></div>
+    <fieldset><legend class="label">Role tags</legend><div class="flex flex-wrap gap-1.5">
+      {% for t in roles %}<label class="flex items-center gap-1.5 rounded-md border border-slate-200 px-2 py-1 text-xs"><input class="check h-3.5 w-3.5" type="checkbox" name="role_tags" value="{{ t }}" {% if t in r.role_tags %}checked{% endif %}> {{ t }}</label>{% endfor %}</div></fieldset>
+    {% set custom = r.role_tags | reject("in", roles) | list %}
+    <div><label class="label" for="custom_tags">Custom tags</label><input class="input" id="custom_tags" name="custom_tags" value="{{ custom | join(', ') }}"></div>
+    <label class="flex items-center gap-2 text-sm"><input class="check" type="checkbox" name="is_active" value="1" {% if r.is_active %}checked{% endif %}> Active (used for matching)</label>
+    <button class="btn-primary w-full">Save</button>
+  </form>
+  <div class="space-y-6 lg:col-span-2">
+    <section class="card"><div class="card-header"><h2>Parsed skills &amp; technologies</h2><span class="text-xs text-slate-500">{{ groups.skill | length }} found</span></div>
+      <div class="card-body flex flex-wrap gap-1.5">{% for p in groups.skill | sort(attribute="occurrences", reverse=True) %}<span class="chip" title="{{ p.occurrences }} mention(s)">{{ p.value }}{% if p.occurrences > 1 %} ×{{ p.occurrences }}{% endif %}</span>{% else %}<span class="text-sm text-slate-500">No known skills detected.</span>{% endfor %}</div></section>
+    <section class="card"><div class="card-header"><h2>Projects</h2></div>
+      <ul class="card-body list-disc space-y-1 pl-9 text-sm">{% for p in groups.project %}<li>{{ p.value }}</li>{% else %}<li class="list-none -ml-4 text-slate-500">No “Projects” section detected.</li>{% endfor %}</ul></section>
+    <section class="card"><div class="card-header"><h2>Experience keywords</h2></div>
+      <div class="card-body flex flex-wrap gap-1.5">{% for p in groups.experience %}<span class="chip">{{ p.value }}</span>{% else %}<span class="text-sm text-slate-500">None detected.</span>{% endfor %}</div></section>
+    <details class="card"><summary class="card-header"><h2>Extracted text</h2><span class="text-xs text-brand-700">Show</span></summary>
+      <pre class="max-h-96 overflow-auto whitespace-pre-wrap p-5 text-xs text-slate-700">{{ r.extracted_text }}</pre></details>
+  </div>
+</div>
+{% endblock %}

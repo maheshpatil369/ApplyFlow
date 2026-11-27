@@ -1,0 +1,33 @@
+{
+ "id": "m-soft-1",
+ "threadId": "t-101",
+ "labelIds": [
+  "INBOX"
+ ],
+ "snippet": "Delivery delayed",
+ "payload": {
+  "mimeType": "multipart/report",
+  "headers": [
+   {
+    "name": "From",
+    "value": "mailer-daemon@googlemail.com"
+   },
+   {
+    "name": "Subject",
+    "value": "Delivery Status Notification (Delay)"
+   },
+   {
+    "name": "Date",
+    "value": "Thu, 27 Nov 2026 11:00:00 +0000"
+   }
+  ],
+  "parts": [
+   {
+    "mimeType": "text/plain",
+    "body": {
+     "data": "TWVzc2FnZSB0ZW1wb3JhcmlseSBkZWxheWVkLiBTdGF0dXM6IDQuNC4xLiBHbWFpbCB3aWxsIHJldHJ5IGZvciA0NiBtb3JlIGhvdXJzLg"
+    }
+   }
+  ]
+ }
+}

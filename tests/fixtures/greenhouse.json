@@ -1,0 +1,12 @@
+{"jobs": [
+ {"id": 101, "title": "Software Engineer - New Grad", "updated_at": "2026-11-20T10:00:00-05:00", "first_published": "2026-11-25T09:00:00Z",
+  "location": {"name": "Bengaluru, India"}, "absolute_url": "https://boards.greenhouse.io/acme/jobs/101?gh_src=abc",
+  "company_name": "Acme Corp",
+  "content": "&lt;p&gt;We welcome &lt;strong&gt;freshers&lt;/strong&gt; (0-1 years of experience).&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Python, Django, SQL&lt;/li&gt;&lt;li&gt;Git and Linux&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;Send your resume to careers@acme.example.org&lt;/p&gt;"},
+ {"id": 102, "title": "Senior Staff Engineer", "location": {"name": "Bengaluru, India"}, "absolute_url": "https://boards.greenhouse.io/acme/jobs/102",
+  "content": "&lt;p&gt;10+ years of experience&lt;/p&gt;"},
+ {"id": 103, "title": "Account Executive", "location": {"name": "Mumbai, India"}, "absolute_url": "https://boards.greenhouse.io/acme/jobs/103", "content": "Sales role"},
+ {"id": 104, "title": "Backend Developer", "location": {"name": "Pune, India"}, "absolute_url": "https://boards.greenhouse.io/acme/jobs/104",
+  "content": "&lt;p&gt;Minimum 4 years of experience with Java and Spring Boot.&lt;/p&gt;"},
+ {"id": 105, "title": "Frontend Developer", "location": {"name": "San Francisco, CA"}, "absolute_url": "https://boards.greenhouse.io/acme/jobs/105", "content": "React. Entry level."}
+], "meta": {"total": 5}}

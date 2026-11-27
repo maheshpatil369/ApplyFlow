@@ -1,0 +1,29 @@
+{
+ "id": "m-auto-1",
+ "threadId": "t-100",
+ "labelIds": [
+  "INBOX"
+ ],
+ "snippet": "I am out of the office until Monday.",
+ "payload": {
+  "mimeType": "text/plain",
+  "headers": [
+   {
+    "name": "From",
+    "value": "priya@acme.example.org"
+   },
+   {
+    "name": "Subject",
+    "value": "Automatic reply: Application for Python Developer"
+   },
+   {
+    "name": "Auto-Submitted",
+    "value": "auto-replied"
+   },
+   {
+    "name": "Date",
+    "value": "Fri, 28 Nov 2026 09:00:00 +0530"
+   }
+  ]
+ }
+}

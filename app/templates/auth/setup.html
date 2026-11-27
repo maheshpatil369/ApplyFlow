@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Create owner account{% endblock %}
+{% block auth %}
+<div class="card card-body">
+  <h1 class="mb-1 text-lg">Create the owner account</h1>
+  <p class="mb-5 text-sm text-slate-500">ApplyFlow has one owner. This page disappears once the account exists.</p>
+  {% if error %}<div class="alert-error mb-4">{{ error }}</div>{% endif %}
+  <form method="post" action="/setup" class="space-y-4">
+    <input type="hidden" name="csrf_token" value="{{ csrf }}">
+    {% if token_required %}
+    <div><label class="label" for="setup_token">Setup token</label><input class="input" id="setup_token" name="setup_token" type="password" required>
+      <p class="help">The value of APPLYFLOW_SETUP_TOKEN on the server. Required for hosted deployments so nobody else can claim your instance.</p></div>
+    {% endif %}
+    <div><label class="label" for="username">Username</label><input class="input" id="username" name="username" autocomplete="username" required maxlength="80"></div>
+    <div><label class="label" for="password">Password</label><input class="input" id="password" type="password" name="password" autocomplete="new-password" minlength="12" required>
+      <p class="help">At least 12 characters. A passphrase works well.</p></div>
+    <div><label class="label" for="password2">Repeat password</label><input class="input" id="password2" type="password" name="password2" autocomplete="new-password" minlength="12" required></div>
+    <button class="btn-primary w-full">Create account</button>
+  </form>
+</div>
+{% endblock %}

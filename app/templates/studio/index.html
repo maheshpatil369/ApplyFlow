@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% from "macros.html" import icon, empty %}
+{% block title %}Email Studio{% endblock %}
+{% block crumbs %}Email Studio{% endblock %}
+{% block content %}
+<div class="mb-5 flex flex-wrap items-end justify-between gap-3">
+  <div><h1>Email Studio</h1><p class="mt-1 text-sm text-slate-500">Rule-based templates — no AI. Missing details are omitted, never invented.</p></div>
+  <a href="/studio/templates/new" class="btn-primary">{{ icon("plus", "h-4 w-4") }} New template</a>
+</div>
+<div class="grid gap-6 lg:grid-cols-5">
+  <section class="card lg:col-span-2">
+    <div class="card-header"><h2>Templates</h2></div>
+    <ul class="divide-y divide-slate-100">
+      {% for t in templates %}
+      <li class="px-5 py-3"><div class="flex items-center justify-between gap-2"><a href="/studio/templates/{{ t.id }}" class="font-medium">{{ t.name }}</a><span class="badge-slate">{{ t.kind }}</span></div>
+        <p class="truncate text-xs text-slate-500">{{ t.subject }}</p></li>
+      {% endfor %}
+    </ul>
+  </section>
+  <section class="card lg:col-span-3">
+    <div class="card-header"><h2>Draft history</h2></div>
+    {% if drafts %}
+    <div class="table-wrap"><table class="table"><thead><tr><th>Draft</th><th>Status</th><th class="hidden sm:table-cell">Updated</th></tr></thead>
+      <tbody class="divide-y divide-slate-100">{% for d in drafts %}<tr>
+        <td><a href="/drafts/{{ d.id }}" class="font-medium text-slate-900">{{ d.subject or "(no subject)" }}</a><div class="text-xs text-slate-500">{{ d.kind }} · {{ d.to_email }}</div></td>
+        <td><span class="{{ d.status | badge }}">{{ d.status.replace('_', ' ') }}</span></td>
+        <td class="hidden text-xs text-slate-500 sm:table-cell">{{ d.updated_at | localdt }}</td></tr>{% endfor %}</tbody></table></div>
+    {% else %}<div class="p-5">{{ empty("No drafts yet", "Drafts are created from a job's published recruitment email, a contact, or the Follow-up Manager.", "/jobs", "Browse jobs", "pen") }}</div>{% endif %}
+  </section>
+</div>
+{% endblock %}

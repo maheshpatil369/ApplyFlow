@@ -1,0 +1,25 @@
+{
+ "id": "m-opt-1",
+ "threadId": "t-100",
+ "labelIds": [
+  "INBOX"
+ ],
+ "snippet": "Please remove me from your list and do not contact me again.",
+ "payload": {
+  "mimeType": "text/plain",
+  "headers": [
+   {
+    "name": "From",
+    "value": "hr@acme.example.org"
+   },
+   {
+    "name": "Subject",
+    "value": "Re: Application"
+   },
+   {
+    "name": "Date",
+    "value": "Fri, 28 Nov 2026 09:00:00 +0530"
+   }
+  ]
+ }
+}

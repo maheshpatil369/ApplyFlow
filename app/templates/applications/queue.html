@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% from "macros.html" import empty %}
+{% block title %}Sending Queue{% endblock %}
+{% block crumbs %}Sending Queue{% endblock %}
+{% block content %}
+<div class="mb-5">
+  <h1>Sending Queue</h1>
+  <p class="mt-1 text-sm text-slate-500">Drafts waiting for your review. Nothing here is sent automatically — open each draft, check it, and approve it individually.</p>
+</div>
+<div class="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-3">
+  <div class="stat"><div class="stat-label">Awaiting review</div><div class="stat-value">{{ rows | length }}</div></div>
+  <div class="stat"><div class="stat-label">Live sends today</div><div class="stat-value">{{ sent_today }} <span class="text-base font-normal text-slate-400">/ {{ profile.daily_send_cap }}</span></div></div>
+  <div class="stat"><div class="stat-label">Mode</div><div class="mt-1 text-sm font-semibold">{{ {"draft_only": "Draft only — creates Gmail drafts", "test_self": "Test — sends only to your own address", "live": "Live — sends to real recipients"}[profile.send_mode] }}</div><a href="/settings#sending" class="text-xs">Change</a></div>
+</div>
+{% if rows %}
+<div class="card table-wrap">
+  <table class="table">
+    <thead><tr><th>Draft</th><th class="hidden md:table-cell">Recipient</th><th>Status</th><th>Readiness</th><th></th></tr></thead>
+    <tbody class="divide-y divide-slate-100">
+    {% for d, chk in rows %}
+      <tr>
+        <td><a href="/drafts/{{ d.id }}" class="font-medium text-slate-900">{{ d.subject or "(no subject)" }}</a><div class="text-xs text-slate-500">{{ d.kind }} · {{ d.application.company }} — {{ d.application.job_title }}</div></td>
+        <td class="hidden text-sm md:table-cell">{{ d.to_email }}{% if not d.contact.verified %}<div class="text-xs text-amber-700">unverified</div>{% endif %}</td>
+        <td><span class="{{ d.status | badge }}">{{ d.status }}</span></td>
+        <td class="text-xs">{% if chk.ok %}<span class="badge-green">Ready for review</span>{% else %}<span class="badge-amber">{{ chk.blockers | length }} issue{{ '' if chk.blockers|length == 1 else 's' }}</span><div class="mt-1 max-w-xs text-slate-500">{{ chk.blockers[0] }}</div>{% endif %}</td>
+        <td class="text-right"><a class="btn-secondary btn-sm" href="/drafts/{{ d.id }}">Review</a></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+{{ empty("Queue is empty", "Create a draft from a job with a published recruitment email, or from the Follow-up Manager.", "/jobs", "Browse jobs", "send") }}
+{% endif %}
+{% if gmail_drafts %}
+<section class="card mt-6"><div class="card-header"><h2>Created as Gmail drafts</h2><span class="text-xs text-slate-500">Send them from Gmail; sync detects when they go out.</span></div>
+  <ul class="divide-y divide-slate-100 text-sm">{% for d in gmail_drafts %}<li class="flex justify-between gap-2 px-5 py-2.5"><a href="/drafts/{{ d.id }}">{{ d.subject }}</a><span class="text-xs text-slate-500">{{ d.to_email }} · {{ d.updated_at | ago }}</span></li>{% endfor %}</ul></section>
+{% endif %}
+{% endblock %}

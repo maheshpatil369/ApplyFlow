@@ -1,0 +1,103 @@
+"""Shared helpers: profile singleton, audit log, application timeline, local-time helpers."""
+
+from __future__ import annotations
+
+from datetime import date, datetime, time, timedelta
+from typing import Any
+from zoneinfo import ZoneInfo
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.config import get_settings
+from app.db import utcnow
+from app.models import Application, ApplicationEvent, AuditLog, GmailSyncState, UserProfile
+
+
+def get_profile(db: Session) -> UserProfile:
+    profile = db.scalar(select(UserProfile).order_by(UserProfile.id).limit(1))
+    if profile is None:
+        profile = UserProfile()
+        db.add(profile)
+        db.flush()
+    return profile
+
+
+def get_gmail_state(db: Session) -> GmailSyncState:
+    state = db.scalar(select(GmailSyncState).order_by(GmailSyncState.id).limit(1))
+    if state is None:
+        state = GmailSyncState()
+        db.add(state)
+        db.flush()
+    return state
+
+
+def audit(
+    db: Session,
+    action: str,
+    entity_type: str = "",
+    entity_id: Any = "",
+    actor: str = "system",
+    ip: str = "",
+    **detail: Any,
+) -> None:
+    """Append an audit entry. Never pass secrets in ``detail``."""
+    db.add(
+        AuditLog(
+            action=action,
+            entity_type=entity_type,
+            entity_id=str(entity_id or ""),
+            actor=actor,
+            ip=ip,
+            detail={k: v for k, v in detail.items() if "token" not in k.lower() and "password" not in k.lower()},
+        )
+    )
+
+
+def add_event(db: Session, app: Application, kind: str, detail: str = "", at: datetime | None = None) -> None:
+    db.add(ApplicationEvent(application_id=app.id, kind=kind, detail=detail, at=at or utcnow()))
+
+
+def tz() -> ZoneInfo:
+    try:
+        return ZoneInfo(get_settings().timezone)
+    except Exception:  # pragma: no cover - invalid tz name
+        return ZoneInfo("UTC")
+
+
+def local_today() -> date:
+    return datetime.now(tz()).date()
+
+
+def local_day_bounds_utc(day: date) -> tuple[datetime, datetime]:
+    """UTC naive [start, end) for a local calendar day."""
+    zone = tz()
+    start_local = datetime.combine(day, time.min, tzinfo=zone)
+    end_local = start_local + timedelta(days=1)
+    utc = ZoneInfo("UTC")
+    return (
+        start_local.astimezone(utc).replace(tzinfo=None),
+        end_local.astimezone(utc).replace(tzinfo=None),
+    )
+
+
+def to_local(dt: datetime | None) -> datetime | None:
+    if dt is None:
+        return None
+    return dt.replace(tzinfo=ZoneInfo("UTC")).astimezone(tz())
+
+
+def local_date_of(dt: datetime) -> date:
+    local = to_local(dt)
+    assert local is not None
+    return local.date()
+
+
+def split_list(value: str) -> list[str]:
+    """Split comma / newline separated user input into a clean, de-duplicated list."""
+    items: list[str] = []
+    for part in (value or "").replace("\n", ",").split(","):
+        p = " ".join(part.split())
+        if p and p.lower() not in (i.lower() for i in items):
+            items.append(p)
+    return items

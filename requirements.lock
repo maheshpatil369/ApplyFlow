@@ -1,0 +1,26 @@
+# Exact versions from the verified clean install (Python 3.13, Linux): setup script + 172 passing tests.
+# Install with: pip install -r requirements.lock   (PostgreSQL: also pip install 'psycopg[binary]>=3.1,<4')
+fastapi==0.165.0
+starlette==1.10.0
+pydantic==2.14.4
+uvicorn==0.54.0
+jinja2==3.1.6
+sqlalchemy==2.1.9
+alembic==1.20.1
+python-multipart==0.0.34
+itsdangerous==2.2.0
+argon2-cffi==25.1.0
+cryptography==50.0.2
+openpyxl==3.1.5
+pymupdf==2.2
+rapidfuzz==3.14.6
+apscheduler==3.11.3
+httpx==0.29.0
+feedparser==6.0.14
+pyotp==2.12.2
+dnspython==2.9.2
+tzdata==2026.6
+pytest==9.2.0
+pytest-cov==7.1.0
+ruff==0.17.6
+mypy==2.4.1

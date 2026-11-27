@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Add source{% endblock %}
+{% block crumbs %}<a href="/sources">Sources</a> / Add{% endblock %}
+{% block content %}
+<div class="mx-auto max-w-2xl">
+  <h1>Add source</h1>
+  <div class="mt-4 flex flex-wrap gap-1">{% for a in adapters %}<a href="/sources/new?type={{ a.adapter_type }}" class="tab {% if a.adapter_type == adapter.adapter_type %}active{% endif %}">{{ a.adapter_type }}</a>{% endfor %}</div>
+  <form method="post" action="/sources" class="card card-body mt-4 space-y-4">
+    <input type="hidden" name="csrf_token" value="{{ csrf }}">
+    <input type="hidden" name="adapter_type" value="{{ adapter.adapter_type }}">
+    <h2>{{ adapter.label }}</h2>
+    <div class="alert-info text-xs">{{ adapter.terms_notes }}</div>
+    <div><label class="label" for="name">Display name</label><input class="input" id="name" name="name" placeholder="e.g. Acme Careers"></div>
+    {% for f in adapter.config_fields %}
+    <div><label class="label" for="{{ f.name }}">{{ f.label }}{% if f.required %} *{% endif %}</label>
+      <input class="input" id="{{ f.name }}" name="{{ f.name }}" placeholder="{{ f.placeholder }}" {% if f.required %}required{% endif %}>
+      {% if f.help %}<p class="help">{{ f.help }}</p>{% endif %}</div>
+    {% endfor %}
+    <label class="flex items-start gap-2 text-sm"><input class="check mt-0.5" type="checkbox" name="terms_ack" value="1" required>
+      <span>I reviewed this source's terms of use and it permits this kind of personal, low-volume automated access. ApplyFlow will {% if adapter.requires_robots %}check robots.txt on every run and {% endif %}stop on errors or rate limits.</span></label>
+    <div class="flex justify-end gap-2"><a href="/sources" class="btn-ghost">Cancel</a><button class="btn-primary">Add source</button></div>
+  </form>
+</div>
+{% endblock %}

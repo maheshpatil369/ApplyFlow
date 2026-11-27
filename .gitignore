@@ -1,0 +1,42 @@
+# Secrets & personal data — never commit
+.env
+.env.*
+!.env.example
+client_secret*.json
+credentials*.json
+token*.json
+data/
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.sqlite*
+backups/
+*.pdf
+!tests/fixtures/*.pdf
+*.xlsx
+!tests/fixtures/*.xlsx
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+env/
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Frontend tooling (compiled CSS in app/static/css is committed)
+frontend/node_modules/
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

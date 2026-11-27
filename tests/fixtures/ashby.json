@@ -1,0 +1,9 @@
+{"jobs": [
+ {"id": "x1", "title": "Junior Full Stack Engineer", "location": "Remote", "secondaryLocations": [{"location": "India"}], "isRemote": true,
+  "descriptionPlain": "Entry-level role open to candidates in India (IST). React, Node.js, TypeScript.", "publishedAt": "2026-11-26T12:00:00.000+00:00",
+  "jobUrl": "https://jobs.ashbyhq.com/gamma/x1", "applyUrl": "https://jobs.ashbyhq.com/gamma/x1/application", "isListed": true,
+  "compensation": {"compensationTierSummary": "INR 6L – 9L"}},
+ {"id": "x2", "title": "Web Developer", "location": "Remote (US only)", "isRemote": true, "descriptionPlain": "Must reside in the United States.",
+  "jobUrl": "https://jobs.ashbyhq.com/gamma/x2", "isListed": true},
+ {"id": "x3", "title": "Hidden Role", "location": "Remote", "jobUrl": "https://jobs.ashbyhq.com/gamma/x3", "isListed": false}
+]}

@@ -1,0 +1,24 @@
+<tr id="job-{{ job.id }}">
+  <td><span class="{{ job.relevance_score | score_class }}" title="{% for r in job.relevance_reasons %}{{ r.factor }}: {{ r.points }}/{{ r.max }} — {{ r.detail }}&#10;{% endfor %}">{{ job.relevance_score }}</span></td>
+  <td class="min-w-[16rem]">
+    <a href="/jobs/{{ job.id }}" class="font-medium text-slate-900 hover:text-brand-700">{{ job.title }}</a>
+    <div class="mt-0.5 text-xs text-slate-500">{{ job.company }} · {{ job.location | nl }}{% if job.work_mode %} · <span class="capitalize">{{ job.work_mode }}</span>{% endif %}</div>
+    <div class="mt-1 flex flex-wrap gap-1">{% for s in (job.skills or [])[:5] %}<span class="chip">{{ s }}</span>{% endfor %}</div>
+    <details class="mt-1 text-xs text-slate-500"><summary class="text-brand-700">Why this score?</summary>
+      <ul class="mt-1 space-y-0.5">{% for r in job.relevance_reasons %}<li><strong>{{ r.factor }}</strong> {{ r.points }}/{{ r.max }} — {{ r.detail }}</li>{% endfor %}</ul></details>
+  </td>
+  <td class="hidden text-xs text-slate-600 md:table-cell">{% if job.fresher_eligible %}<span class="badge-green">Fresher-friendly</span><br>{% endif %}{{ job.experience_text or "Not listed" }}</td>
+  <td class="hidden text-xs text-slate-600 lg:table-cell">{{ job.source_name }}<br><span class="text-slate-400">{{ job.first_seen_at | ago }}</span></td>
+  <td><span class="{{ job.status | badge }}">{{ job.status }}</span></td>
+  <td class="whitespace-nowrap text-right">
+    <div class="inline-flex gap-1">
+      {% if job.status != "Saved" %}
+      <button class="btn-secondary btn-sm" hx-post="/jobs/{{ job.id }}/status" hx-vals='{"status": "Saved", "row": "1"}' hx-target="#job-{{ job.id }}" hx-swap="outerHTML" title="Save">Save</button>
+      {% endif %}
+      {% if job.status != "Not Relevant" %}
+      <button class="btn-ghost btn-sm" hx-post="/jobs/{{ job.id }}/status" hx-vals='{"status": "Not Relevant", "row": "1"}' hx-target="#job-{{ job.id }}" hx-swap="outerHTML" title="Mark not relevant">Hide</button>
+      {% endif %}
+      <a class="btn-ghost btn-sm" href="/jobs/{{ job.id }}/open" target="_blank" rel="noopener noreferrer" title="Open official application page">Open ↗</a>
+    </div>
+  </td>
+</tr>

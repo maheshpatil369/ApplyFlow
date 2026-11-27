@@ -1,0 +1,58 @@
+{% macro icon(name, cls="h-5 w-5") -%}
+<svg class="{{ cls }}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+{%- if name == "home" -%}<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M10 21v-6h4v6"/>
+{%- elif name == "search" -%}<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>
+{%- elif name == "briefcase" -%}<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M3 13h18"/>
+{%- elif name == "users" -%}<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7"/><path d="M18 14a6 6 0 0 1 3.5 6"/>
+{%- elif name == "doc" -%}<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/><path d="M8 13h8M8 17h5"/>
+{%- elif name == "pen" -%}<path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z"/><path d="m13.5 6.5 4 4"/>
+{%- elif name == "send" -%}<path d="M21 3 10 14"/><path d="M21 3 14.5 21l-4.5-7-7-4.5z"/>
+{%- elif name == "clock" -%}<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>
+{%- elif name == "inbox" -%}<path d="M3 13h5l1.5 3h5L16 13h5"/><path d="M5 5h14l2 8v6H3v-6z"/>
+{%- elif name == "chart" -%}<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>
+{%- elif name == "rss" -%}<path d="M5 11a8 8 0 0 1 8 8"/><path d="M5 5a14 14 0 0 1 14 14"/><circle cx="6" cy="18" r="1.3"/>
+{%- elif name == "cog" -%}<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>
+{%- elif name == "menu" -%}<path d="M4 6h16M4 12h16M4 18h16"/>
+{%- elif name == "x" -%}<path d="M6 6l12 12M18 6 6 18"/>
+{%- elif name == "external" -%}<path d="M14 4h6v6"/><path d="M20 4 10 14"/><path d="M19 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5"/>
+{%- elif name == "check" -%}<path d="m5 12 5 5L20 7"/>
+{%- elif name == "star" -%}<path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/>
+{%- elif name == "plus" -%}<path d="M12 5v14M5 12h14"/>
+{%- elif name == "upload" -%}<path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M4 20h16"/>
+{%- elif name == "download" -%}<path d="M12 4v12"/><path d="m7 11 5 5 5-5"/><path d="M4 20h16"/>
+{%- elif name == "play" -%}<path d="M7 5v14l11-7z"/>
+{%- elif name == "pause" -%}<path d="M8 5v14M16 5v14"/>
+{%- elif name == "shield" -%}<path d="M12 3 4 6v6c0 4.5 3.4 8.2 8 9 4.6-.8 8-4.5 8-9V6z"/><path d="m9 12 2 2 4-4"/>
+{%- elif name == "mail" -%}<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>
+{%- elif name == "alert" -%}<path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17h.01"/>
+{%- elif name == "refresh" -%}<path d="M20 11a8 8 0 0 0-14.8-4"/><path d="M4 4v4h4"/><path d="M4 13a8 8 0 0 0 14.8 4"/><path d="M20 20v-4h-4"/>
+{%- elif name == "trash" -%}<path d="M4 7h16M10 11v6M14 11v6"/><path d="M6 7l1 13h10l1-13"/><path d="M9 7V4h6v3"/>
+{%- else -%}<circle cx="12" cy="12" r="9"/>
+{%- endif -%}
+</svg>
+{%- endmacro %}
+
+{% macro tip(text) -%}<span class="tip" title="{{ text }}" aria-label="{{ text }}" tabindex="0">?</span>{%- endmacro %}
+
+{% macro empty(title, text, href=None, cta=None, ico="inbox") -%}
+<div class="empty">
+  <div class="mb-3 rounded-full bg-slate-100 p-3 text-slate-500">{{ icon(ico, "h-6 w-6") }}</div>
+  <h3 class="text-base">{{ title }}</h3>
+  <p class="mt-1 max-w-md text-sm text-slate-500">{{ text }}</p>
+  {% if href %}<a href="{{ href }}" class="btn-primary mt-4">{{ cta }}</a>{% endif %}
+</div>
+{%- endmacro %}
+
+{% macro csrf_field(csrf) -%}<input type="hidden" name="csrf_token" value="{{ csrf }}">{%- endmacro %}
+
+{% macro pager(page, pages, params, base) -%}
+{% if pages > 1 %}
+<nav class="flex items-center justify-between border-t border-slate-100 px-4 py-3 text-sm" aria-label="Pagination">
+  <span class="text-slate-500">Page {{ page }} of {{ pages }}</span>
+  <div class="flex gap-2">
+    {% if page > 1 %}<a class="btn-secondary btn-sm" href="{{ base }}?{{ qs(params, page=page-1) }}">Previous</a>{% endif %}
+    {% if page < pages %}<a class="btn-secondary btn-sm" href="{{ base }}?{{ qs(params, page=page+1) }}">Next</a>{% endif %}
+  </div>
+</nav>
+{% endif %}
+{%- endmacro %}

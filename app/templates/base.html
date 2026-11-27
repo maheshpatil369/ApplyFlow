@@ -1,0 +1,85 @@
+{% from "macros.html" import icon %}<!DOCTYPE html>
+<html lang="en" class="h-full">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="htmx-config" content='{"includeIndicatorStyles": false, "allowEval": false, "allowScriptTags": false}'>
+  <meta name="robots" content="noindex, nofollow">
+  <title>{% block title %}ApplyFlow{% endblock %} · ApplyFlow</title>
+  <link rel="icon" href="/static/img/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/css/app.css">
+  <script src="/static/js/htmx.min.js" defer></script>
+  <script src="/static/js/app.js" defer></script>
+</head>
+<body class="h-full" hx-headers='{"X-CSRF-Token": "{{ csrf }}"}'>
+{% if user %}
+{% set items = [
+  ("overview", "/", "Overview", "home"),
+  ("jobs", "/jobs", "Job Discovery", "search"),
+  ("applications", "/applications", "Job Applications", "briefcase"),
+  ("contacts", "/contacts", "Contact Import", "users"),
+  ("resumes", "/resumes", "Resume Library", "doc"),
+  ("studio", "/studio", "Email Studio", "pen"),
+  ("queue", "/queue", "Sending Queue", "send"),
+  ("followups", "/followups", "Follow-up Manager", "clock"),
+  ("tracking", "/tracking", "Tracking & History", "inbox"),
+  ("analytics", "/analytics", "Analytics", "chart"),
+  ("sources", "/sources", "Sources", "rss"),
+  ("settings", "/settings", "Settings & Security", "cog"),
+] %}
+<div id="sidebar-backdrop" class="fixed inset-0 z-30 hidden bg-slate-900/40 lg:hidden"></div>
+<aside id="sidebar" class="fixed inset-y-0 left-0 z-40 flex w-64 -translate-x-full flex-col border-r border-slate-200 bg-white transition-transform lg:translate-x-0" aria-label="Main navigation">
+  <div class="flex h-16 items-center gap-2.5 border-b border-slate-100 px-5">
+    <img src="/static/img/logo.svg" alt="" class="h-8 w-8">
+    <span class="text-lg font-semibold tracking-tight text-slate-900">ApplyFlow</span>
+    <button type="button" class="btn-ghost ml-auto p-1.5 lg:hidden" data-toggle-sidebar aria-label="Close menu">{{ icon("x") }}</button>
+  </div>
+  <nav class="flex-1 space-y-0.5 overflow-y-auto p-3">
+    {% for key, href, label, ico in items %}
+      <a href="{{ href }}" class="nav-link {% if nav == key %}active{% endif %}" {% if nav == key %}aria-current="page"{% endif %}>{{ icon(ico) }}<span>{{ label }}</span></a>
+    {% endfor %}
+  </nav>
+  <div class="border-t border-slate-100 p-3 text-xs text-slate-500">
+    <div class="flex items-center justify-between">
+      <span class="truncate">Signed in as <strong class="text-slate-700">{{ user.username }}</strong></span>
+      <form method="post" action="/logout">{{ "" }}<input type="hidden" name="csrf_token" value="{{ csrf }}"><button class="btn-ghost btn-sm">Log out</button></form>
+    </div>
+  </div>
+</aside>
+<div class="lg:pl-64">
+  <header class="sticky top-0 z-20 flex h-16 items-center gap-3 border-b border-slate-200 bg-white/90 px-4 backdrop-blur sm:px-6">
+    <button type="button" class="btn-ghost p-2 lg:hidden" data-toggle-sidebar aria-label="Open menu" aria-controls="sidebar" aria-expanded="false">{{ icon("menu") }}</button>
+    <div class="min-w-0 flex-1 truncate text-sm text-slate-500">{% block crumbs %}{% endblock %}</div>
+    {% if profile %}
+      {% if profile.send_mode == "live" %}
+        <a href="/settings#sending" class="badge-green no-underline" title="Approved emails are sent to real recipients">Live sending</a>
+      {% elif profile.send_mode == "test_self" %}
+        <a href="/settings#sending" class="badge-amber no-underline" title="Approved emails go only to your own Gmail address">Test mode · to yourself</a>
+      {% else %}
+        <a href="/settings#sending" class="badge-blue no-underline" title="Approved emails become Gmail drafts; nothing is sent">Draft-only mode</a>
+      {% endif %}
+    {% endif %}
+  </header>
+  {% if settings.demo_mode %}
+  <div class="border-b border-amber-200 bg-amber-50 px-6 py-2 text-center text-xs font-medium text-amber-900">Demo mode — the data shown is clearly marked example data. Sending is disabled for demo contacts.</div>
+  {% endif %}
+  <main class="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+    {% include "partials/flashes.html" %}
+    {% block content %}{% endblock %}
+  </main>
+</div>
+{% else %}
+<main class="flex min-h-full items-center justify-center px-4 py-12">
+  <div class="w-full max-w-md">
+    <div class="mb-6 flex items-center justify-center gap-2.5">
+      <img src="/static/img/logo.svg" alt="" class="h-10 w-10">
+      <span class="text-2xl font-semibold tracking-tight text-slate-900">ApplyFlow</span>
+    </div>
+    {% include "partials/flashes.html" %}
+    {% block auth %}{% endblock %}
+    <p class="mt-6 text-center text-xs text-slate-400">Private job discovery &amp; application manager</p>
+  </div>
+</main>
+{% endif %}
+</body>
+</html>
