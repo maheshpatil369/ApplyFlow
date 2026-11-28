@@ -32,7 +32,8 @@
 </svg>
 {%- endmacro %}
 
-{% macro tip(text) -%}<span class="tip" title="{{ text }}" aria-label="{{ text }}" tabindex="0">?</span>{%- endmacro %}
+{% macro info_tooltip(text) -%}<span class="tip info-icon" data-info-tooltip="{{ text }}" aria-label="{{ text }}" aria-expanded="false" role="button" tabindex="0">i</span>{%- endmacro %}
+{% macro tip(text) -%}{{ info_tooltip(text) }}{%- endmacro %}
 
 {% macro empty(title, text, href=None, cta=None, ico="inbox") -%}
 <div class="empty">

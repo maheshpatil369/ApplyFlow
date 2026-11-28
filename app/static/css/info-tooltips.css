@@ -1,0 +1,90 @@
+/* Shared help icons; their placement does not change the surrounding layout. */
+.info-icon {
+  display: inline-flex;
+  width: 1rem;
+  height: 1rem;
+  flex: 0 0 1rem;
+  align-items: center;
+  justify-content: center;
+  margin-inline-start: .25rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 9999px;
+  background: #fff;
+  color: #64748b;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+  vertical-align: middle;
+  cursor: help;
+  opacity: .72;
+  transition: opacity 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+
+.info-icon:hover,
+.info-icon:focus-visible {
+  border-color: #94a3b8;
+  color: #334155;
+  opacity: 1;
+}
+
+.info-trigger {
+  position: relative;
+}
+
+.info-trigger::after {
+  position: absolute;
+  top: 2px;
+  right: 3px;
+  z-index: 2;
+  display: inline-flex;
+  width: 13px;
+  height: 13px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, .92);
+  color: #64748b;
+  content: "i";
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1;
+  opacity: .68;
+  pointer-events: none;
+}
+
+.info-trigger:hover::after,
+.info-trigger:focus-visible::after {
+  color: #334155;
+  opacity: 1;
+}
+
+.info-tooltip-popup {
+  position: fixed;
+  z-index: 100000;
+  top: 8px;
+  left: 8px;
+  width: max-content;
+  max-width: min(18rem, calc(100vw - 16px));
+  padding: .55rem .7rem;
+  border: 1px solid #334155;
+  border-radius: .5rem;
+  background: #0f172a;
+  color: #f8fafc;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, .22);
+  font-size: .75rem;
+  font-weight: 400;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+
+/* app.js updates this same-origin rule through CSSOM to honor the page CSP. */
+.info-tooltip-popup.info-tooltip-position {
+  top: 8px;
+  left: 8px;
+}
+
+.info-tooltip-popup[hidden] {
+  display: none;
+}
