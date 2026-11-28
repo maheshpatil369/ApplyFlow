@@ -301,6 +301,49 @@ def cmd_check_config(_: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_migrate_sqlite(args: argparse.Namespace) -> int:
+    """Preview or explicitly copy the current SQLite data into configured PostgreSQL."""
+    import os
+
+    from sqlalchemy import URL, create_engine
+
+    from app.data_migration import DataMigrationError, migrate_sqlite_to_postgres, preview_sqlite_to_postgres
+
+    settings = get_settings()
+    source_path = Path(args.sqlite).expanduser().resolve() if args.sqlite else settings.data_dir / "applyflow.db"
+    if not source_path.is_file():
+        print("SQLite source database does not exist.")
+        return 1
+    target_url = settings.database_url
+    if not target_url.startswith("postgresql") or not os.environ.get("DATABASE_URL"):
+        print("Set DATABASE_URL to the target PostgreSQL connection before running this command.")
+        return 1
+
+    source = create_engine(URL.create("sqlite", database=str(source_path)))
+    target = create_engine(target_url, pool_pre_ping=True)
+    try:
+        counts = preview_sqlite_to_postgres(source, target)
+        print("SQLite-to-PostgreSQL preflight passed. Counts are source / target:")
+        for table, (source_count, target_count) in counts.items():
+            print(f"{table}: {source_count} / {target_count}")
+        if not args.execute:
+            print("Dry run only. No database was modified. Run again with --execute to back up SQLite and copy rows.")
+            return 0
+        backup, copied = migrate_sqlite_to_postgres(source, target, source_path)
+        print(f"Migration completed. SQLite backup: {backup}")
+        print(f"Verified {sum(copied.values())} rows across {len(copied)} application tables.")
+        return 0
+    except DataMigrationError as exc:
+        print(f"Migration preflight or copy failed: {exc}")
+        return 1
+    except Exception as exc:
+        print(f"Migration preflight or copy failed ({type(exc).__name__}); details suppressed.")
+        return 1
+    finally:
+        source.dispose()
+        target.dispose()
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m app.cli", description="ApplyFlow management commands")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -330,6 +373,10 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("seed-demo", help="Insert clearly marked demo data (demo mode only)").set_defaults(fn=cmd_seed_demo)
     sub.add_parser("scheduler", help="Run the background scheduler as a standalone process").set_defaults(fn=cmd_scheduler)
     sub.add_parser("check-config", help="Validate configuration").set_defaults(fn=cmd_check_config)
+    p = sub.add_parser("migrate-sqlite", help="Preview or copy SQLite data into configured PostgreSQL")
+    p.add_argument("--sqlite", help="SQLite source path (defaults to APPLYFLOW_DATA_DIR/applyflow.db)")
+    p.add_argument("--execute", action="store_true", help="Back up SQLite and execute the PostgreSQL copy")
+    p.set_defaults(fn=cmd_migrate_sqlite)
     args = parser.parse_args(argv)
     return int(args.fn(args))
 

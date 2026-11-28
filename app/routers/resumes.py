@@ -22,6 +22,8 @@ from app.services.resumes import (
     store_resume,
 )
 from app.services.skills import ROLE_PATTERNS
+from app.uploads import UploadTooLarge, read_upload_limited
+from app.config import get_settings
 
 router = APIRouter(dependencies=[Depends(require_user), Depends(csrf_protect)])
 
@@ -34,10 +36,13 @@ def resume_list(request: Request, db: Session = Depends(get_db)) -> Response:
 @router.post("/resumes")
 async def resume_upload(request: Request, file: UploadFile, db: Session = Depends(get_db)) -> Response:
     form = await request.form()
-    data = await file.read()
     tags = [str(t) for t in form.getlist("role_tags") if t]
     try:
+        data = await read_upload_limited(file, get_settings().max_resume_mb * 1024 * 1024)
         r = store_resume(db, data, file.filename or "resume.pdf", str(form.get("label", "")).strip(), tags)
+    except UploadTooLarge:
+        flash(request, f"Resume exceeds {get_settings().max_resume_mb} MB.", "error")
+        return redirect("/resumes")
     except ResumeError as exc:
         db.rollback()
         flash(request, str(exc), "error")

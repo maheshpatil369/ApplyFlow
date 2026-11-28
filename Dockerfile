@@ -18,7 +18,6 @@ COPY alembic.ini pyproject.toml ./
 
 RUN mkdir -p /data && chown -R app:app /data /app
 USER app
-VOLUME ["/data"]
 EXPOSE 8000
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s CMD python -c "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=4).status == 200 else 1)"

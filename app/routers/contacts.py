@@ -24,6 +24,8 @@ from app.services.importer import (
     save_upload,
 )
 from app.services.normalize import is_http_url
+from app.uploads import UploadTooLarge, read_upload_limited
+from app.config import get_settings
 
 router = APIRouter(dependencies=[Depends(require_user), Depends(csrf_protect)])
 
@@ -53,9 +55,12 @@ def contact_list(request: Request, q: str = "", filter: str = "", db: Session = 
 async def contact_upload(request: Request, file: UploadFile, db: Session = Depends(get_db)) -> Response:
     form = await request.form()
     kind = "jobs" if form.get("kind") == "jobs" else "contacts"
-    data = await file.read()
     try:
+        data = await read_upload_limited(file, get_settings().max_import_mb * 1024 * 1024)
         batch = save_upload(data, file.filename or "upload.csv", kind, db)
+    except UploadTooLarge:
+        flash(request, f"File exceeds {get_settings().max_import_mb} MB.", "error")
+        return redirect("/contacts")
     except ImportFileError as exc:
         flash(request, str(exc), "error")
         return redirect("/contacts")

@@ -25,6 +25,9 @@ def _make_engine(url: str) -> Engine:
     kwargs: dict = {"future": True, "pool_pre_ping": True}
     if url.startswith("sqlite"):
         kwargs["connect_args"] = {"check_same_thread": False, "timeout": 30}
+    elif url.startswith("postgresql"):
+        # Keep each single-process service modest on managed PostgreSQL connection limits.
+        kwargs.update(pool_size=5, max_overflow=2, pool_timeout=30, pool_recycle=1800)
     engine = create_engine(url, **kwargs)
     if url.startswith("sqlite"):
 

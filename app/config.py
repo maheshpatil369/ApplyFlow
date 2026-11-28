@@ -146,13 +146,22 @@ def _clean(value: str) -> str:
     return "" if v.lower().startswith(PLACEHOLDER_PREFIXES) else v
 
 
+def _normalize_database_url(url: str) -> str:
+    """Use the psycopg 3 driver for Railway's PostgreSQL URLs."""
+    if url.startswith("postgres://"):
+        return "postgresql+psycopg://" + url.removeprefix("postgres://")
+    if url.startswith("postgresql://"):
+        return "postgresql+psycopg://" + url.removeprefix("postgresql://")
+    return url
+
+
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:
     if os.environ.get("APPLYFLOW_ENV", "").strip().lower() != "test":
         _load_dotenv(BASE_DIR / ".env")  # tests are isolated from a developer's .env
     env = os.environ.get("APPLYFLOW_ENV", "development").strip().lower()
     data_dir = Path(os.environ.get("APPLYFLOW_DATA_DIR") or (BASE_DIR / "data")).expanduser().resolve()
-    database_url = os.environ.get("DATABASE_URL") or f"sqlite:///{(data_dir / 'applyflow.db').as_posix()}"
+    database_url = _normalize_database_url(os.environ.get("DATABASE_URL") or f"sqlite:///{(data_dir / 'applyflow.db').as_posix()}")
     client_id = _clean(os.environ.get("GOOGLE_CLIENT_ID", ""))
     client_secret = _clean(os.environ.get("GOOGLE_CLIENT_SECRET", ""))
     secrets_file = os.environ.get("GOOGLE_CLIENT_SECRETS_FILE", "")
