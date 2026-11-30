@@ -84,6 +84,7 @@ class GreenhouseAdapter(SourceAdapter):
                     apply_url=url,
                     posted_at=parse_iso(item.get("first_published")),
                     listing_url=listing_url,
+                    extra={"department": ", ".join(d.get("name", "") for d in item.get("departments") or [] if isinstance(d, dict))},
                 )
             )
         return jobs
@@ -146,6 +147,7 @@ class LeverAdapter(SourceAdapter):
                     work_mode=mode,
                     salary=salary,
                     listing_url=listing_url,
+                    extra={"department": cats.get("department") or cats.get("team") or ""},
                 )
             )
         return out
@@ -197,6 +199,7 @@ class AshbyAdapter(SourceAdapter):
                     work_mode=mode,
                     salary=comp,
                     listing_url=listing_url,
+                    extra={"department": item.get("department") or item.get("team") or ""},
                 )
             )
         return out
@@ -251,6 +254,7 @@ class SmartRecruitersAdapter(SourceAdapter):
                     experience_text=(item.get("experienceLevel") or {}).get("label", ""),
                     listing_url=listing_url,
                     detail_ref=item.get("ref") or "",
+                    extra={"department": (item.get("department") or {}).get("label", "") if isinstance(item.get("department"), dict) else ""},
                 )
             )
         return out

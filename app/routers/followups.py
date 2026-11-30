@@ -20,9 +20,97 @@ router = APIRouter(dependencies=[Depends(require_user), Depends(csrf_protect)])
 PRESETS = [1, 2, 3, 5, 7]
 
 
+FOLLOWUP_TABS = ("manager", "pending", "overdue", "scheduled", "sent")
+
+
+def _followup_rows(db: Session, tab: str, company: str, position: str) -> list[dict]:
+    """Follow-up emails (manual and campaign) for the Pending / Overdue / Scheduled / Sent views."""
+    from app.db import utcnow
+    from app.models import EmailDraft
+    from app.services.campaigns import next_step
+
+    stmt = select(EmailDraft).join(Application, Application.id == EmailDraft.application_id).where(EmailDraft.kind == "followup")
+    if company:
+        stmt = stmt.where(Application.company.ilike(f"%{company[:100]}%"))
+    if position:
+        stmt = stmt.where(Application.job_title.ilike(f"%{position[:100]}%"))
+    if tab == "sent":
+        stmt = stmt.where(EmailDraft.status == "sent")
+    else:
+        stmt = stmt.where(EmailDraft.status.in_(("draft", "failed", "unknown", "gmail_draft")))
+    now, today = utcnow(), local_today()
+    rows = []
+    for d in db.scalars(stmt.order_by(EmailDraft.updated_at.desc()).limit(400)).all():
+        app, t = d.application, d.campaign_target
+        due = None
+        if t is not None:
+            nxt, when, _state = next_step(t)
+            due = when if nxt is not None and nxt.id == d.id else None
+            automated = t.campaign.status == "active" and t.campaign.automation_enabled and t.status in ("pending", "active")
+        else:
+            automated = False
+        manual_due = app.next_followup_on
+        overdue = bool((due and due < now and t is not None and t.status in ("pending", "active")) or (t is None and manual_due and manual_due < today))
+        row = {"d": d, "app": app, "t": t, "due": due, "manual_due": manual_due, "automated": automated, "overdue": overdue}
+        if tab == "pending" and not automated:
+            rows.append(row)
+        elif tab == "scheduled" and automated:
+            rows.append(row)
+        elif tab == "overdue" and overdue:
+            rows.append(row)
+        elif tab == "sent":
+            rows.append(row)
+    if tab == "overdue":
+        # manual reminders without a draft yet
+        for app in db.scalars(
+            select(Application).where(
+                Application.next_followup_on.is_not(None),
+                Application.next_followup_on < today,
+                Application.replied_at.is_(None),
+                Application.followup_status.in_(("none", "due")),
+                Application.sent_at.is_not(None),
+            )
+        ).all():
+            if company and company.lower() not in app.company.lower():
+                continue
+            if position and position.lower() not in app.job_title.lower():
+                continue
+            if not any(r["app"].id == app.id for r in rows):
+                rows.append({"d": None, "app": app, "t": None, "due": None, "manual_due": app.next_followup_on, "automated": False, "overdue": True})
+    return rows
+
+
+@router.post("/followups/app/{app_id}/schedule")
+async def followup_reschedule(app_id: int, request: Request, db: Session = Depends(get_db)) -> Response:
+    app = db.get(Application, app_id)
+    if app is None:
+        from fastapi import HTTPException
+
+        raise HTTPException(404, "Application not found")
+    form = await request.form()
+    v = str(form.get("next_followup_on", "")).strip()
+    try:
+        app.next_followup_on = date.fromisoformat(v) if v else None
+    except ValueError:
+        flash(request, "Enter a valid date.", "error")
+        return redirect(str(form.get("back") or "/followups"))
+    from app.services.common import add_event
+
+    add_event(db, app, "followup_rescheduled", f"Follow-up reminder set to {v or 'none'}")
+    db.commit()
+    flash(request, "Follow-up date saved.", "success")
+    back = str(form.get("back") or "/followups")
+    return redirect(back if back.startswith("/") else "/followups")
+
+
 @router.get("/followups")
 def followups(request: Request, db: Session = Depends(get_db)) -> Response:
     q = request.query_params
+    tab = q.get("tab", "manager")
+    if tab in FOLLOWUP_TABS and tab != "manager":
+        rows = _followup_rows(db, tab, q.get("company", ""), q.get("position", ""))
+        tab_counts = {t: len(_followup_rows(db, t, "", "")) for t in FOLLOWUP_TABS if t != "manager"}
+        return render(request, db, "followups/list.html", {"rows": rows, "tab": tab, "tab_counts": tab_counts, "q": dict(q), "today": local_today(), "nav": "followups"})
     profile = get_profile(db)
     try:
         interval = validate_interval(int(q.get("interval") or profile.followup_default_days))
@@ -65,11 +153,14 @@ def followups(request: Request, db: Session = Depends(get_db)) -> Response:
         rows = [r for r in rows if r[1].eligible]
     templates = db.scalars(select(EmailTemplate).where(EmailTemplate.kind == "followup")).all()
     resumes = db.scalars(select(Resume).order_by(Resume.label)).all()
+    tab_counts = {t: len(_followup_rows(db, t, "", "")) for t in FOLLOWUP_TABS if t != "manager"}
     return render(
         request,
         db,
         "followups/index.html",
         {
+            "tab": "manager",
+            "tab_counts": tab_counts,
             "rows": rows,
             "interval": interval,
             "presets": PRESETS,

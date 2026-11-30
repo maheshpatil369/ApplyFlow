@@ -18,7 +18,9 @@ from typing import Any
 from app.services.skills import canonical_skill, human_join
 
 VAR_RX = re.compile(r"\{([a-zA-Z_][a-zA-Z0-9_]*)\}")
-SENTENCE_SPLIT = re.compile(r"(?<=[.!?])\s+(?=[A-Z0-9\"'(])")
+# Sentence boundaries: after . ! ? (or after a variable that is itself a whole sentence, e.g. {education_sentence})
+# and before a capital, digit, quote, bracket or another variable.
+SENTENCE_SPLIT = re.compile(r"(?<=[.!?}])\s+(?=[A-Z0-9\"'({])")
 SUBJECT_SEP = re.compile(r"(\s+[—–-]\s+|\s+\|\s+|:\s+)")
 
 KNOWN_VARIABLES: dict[str, str] = {
@@ -37,6 +39,14 @@ KNOWN_VARIABLES: dict[str, str] = {
     "graduation_year": "Graduation year (profile)",
     "original_subject": "Subject of the original email (follow-ups)",
     "original_sent_date": "Date the original email was sent (follow-ups)",
+    "education_sentence": "One sentence about your education, built from Education + Graduation year (profile)",
+    "key_skills": "Skills shared by the job and you; if the job lists none, your top skills from the selected resume",
+    "project_highlight": "The project line from your resume that best matches the job's skills",
+    "internship_highlight": "The internship line from your resume (only if your resume has one)",
+    "highlights_heading": "Heading shown only when a project or internship highlight exists",
+    "opening_source_sentence": "Says where the opening was found, only when it came from the company's careers page / job board",
+    "custom_note": "The note you wrote for this outreach (inserted exactly as written)",
+    "contact_line": "Phone, email, LinkedIn, GitHub and portfolio from your profile",
 }
 
 
@@ -152,6 +162,24 @@ def relevant_skills(job_skills: list[str], candidate_skills: list[str], limit: i
     return [s for s in job_skills if canonical_skill(s).lower() in cand][:limit]
 
 
+def education_sentence(profile: Any, today: date | None = None) -> str:
+    education = (getattr(profile, "education", "") or "").strip().rstrip(".")
+    year = getattr(profile, "graduation_year", None)
+    if not education:
+        return ""
+    today = today or date.today()
+    if year and int(year) > today.year:
+        return f"I am currently pursuing {education} (graduating in {year})."
+    if year:
+        return f"I completed {education} in {year}."
+    return f"My educational background is {education}."
+
+
+def contact_line(profile: Any) -> str:
+    fields = (("phone", "Phone"), ("contact_email", "Email"), ("linkedin_url", "LinkedIn"), ("github_url", "GitHub"), ("portfolio_url", "Portfolio"))
+    return " | ".join(f"{label}: {getattr(profile, attr)}" for attr, label in fields if getattr(profile, attr, ""))
+
+
 def build_values(
     *,
     profile: Any,
@@ -162,6 +190,11 @@ def build_values(
     resume_skill_list: list[str] | None = None,
     original_subject: str = "",
     original_sent_date: date | None = None,
+    resume_top_skills: list[str] | None = None,
+    project_highlight: str = "",
+    internship_highlight: str = "",
+    opening_source: str = "",
+    custom_note: str = "",
 ) -> dict[str, str]:
     company = company if company and company != "Not listed" else ""
     first = contact_name.strip().split()[0] if contact_name.strip() else ""
@@ -190,6 +223,14 @@ def build_values(
         "graduation_year": str(profile.graduation_year or ""),
         "original_subject": original_subject,
         "original_sent_date": original_sent_date.strftime("%d %b %Y") if original_sent_date else "",
+        "education_sentence": education_sentence(profile),
+        "key_skills": human_join(rel) if rel else human_join([canonical_skill(x) for x in (resume_top_skills or [])][:4]),
+        "project_highlight": project_highlight.strip().rstrip("."),
+        "internship_highlight": internship_highlight.strip().rstrip("."),
+        "highlights_heading": "Relevant experience from my resume:" if (project_highlight or internship_highlight) else "",
+        "opening_source_sentence": opening_source,
+        "custom_note": custom_note.strip(),
+        "contact_line": contact_line(profile),
     }
 
 
@@ -250,5 +291,53 @@ DEFAULT_TEMPLATES: list[dict[str, str]] = [
         ),
     },
 ]
+
+DEFAULT_TEMPLATES.extend(
+    [
+        {
+            "name": "HR outreach — position",
+            "kind": "outreach",
+            "subject": "Application for {job_title} — {candidate_name}",
+            "body": (
+                "Hello {recruiter_name_or_team},\n\n"
+                "I'm {candidate_name}, and I'm writing to apply for the {job_title} position at {company}. {opening_source_sentence}\n\n"
+                "{education_sentence} My main skills include {key_skills}, which are relevant to this role.\n\n"
+                "{highlights_heading}\n"
+                "- Project: {project_highlight}\n"
+                "- Internship: {internship_highlight}\n\n"
+                "{custom_note}\n\n"
+                "I've attached my resume for your review. I would welcome the opportunity to discuss how I can contribute to {company}.\n\n"
+                "Thank you for your time and consideration.\n\n"
+                "Best regards,\n{candidate_name}\n{contact_line}"
+            ),
+        },
+        {
+            "name": "HR outreach — follow-up",
+            "kind": "outreach_followup",
+            "subject": "Re: {original_subject}",
+            "body": (
+                "Hello {recruiter_name_or_team},\n\n"
+                "I'm following up on my earlier email about the {job_title} position at {company}. "
+                "I'm still very interested in the role and would be glad to share any additional information you may need.\n\n"
+                "My resume is attached to my previous email for your reference.\n\n"
+                "Thank you for your time.\n\n"
+                "Best regards,\n{candidate_name}\n{contact_line}"
+            ),
+        },
+        {
+            "name": "HR outreach — final follow-up",
+            "kind": "outreach_followup",
+            "subject": "Re: {original_subject}",
+            "body": (
+                "Hello {recruiter_name_or_team},\n\n"
+                "I wanted to check in one last time about the {job_title} position at {company}. "
+                "If the role has been filled or the timing isn't right, I completely understand, and I'd be glad to be considered "
+                "for similar openings in the future.\n\n"
+                "Thank you again for your time.\n\n"
+                "Best regards,\n{candidate_name}\n{contact_line}"
+            ),
+        },
+    ]
+)
 
 OPT_OUT_LINE = "If you'd prefer not to receive further emails from me, just reply and let me know."

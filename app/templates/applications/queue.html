@@ -5,8 +5,9 @@
 {% block content %}
 <div class="mb-5">
   <h1>Sending Queue</h1>
-  <p class="mt-1 text-sm text-slate-500">Drafts waiting for your review. Nothing here is sent automatically — open each draft, check it, and approve it individually.</p>
+  <p class="mt-1 text-sm text-slate-500">Individual drafts waiting for your review. Nothing here is sent automatically — open each draft, check it, and approve it individually.</p>
 </div>
+{% if campaign_pending %}<div class="alert-info mb-5"><span class="flex-1">{{ campaign_pending }} email{{ '' if campaign_pending == 1 else 's' }} belong{{ 's' if campaign_pending == 1 else '' }} to HR outreach campaigns and {{ 'is' if campaign_pending == 1 else 'are' }} reviewed on the campaign pages.</span><a href="/campaigns" class="btn-secondary btn-sm">Open Campaign Automation</a></div>{% endif %}
 <div class="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-3">
   <div class="stat"><div class="stat-label">Awaiting review</div><div class="stat-value">{{ rows | length }}</div></div>
   <div class="stat"><div class="stat-label">Live sends today</div><div class="stat-value">{{ sent_today }} <span class="text-base font-normal text-slate-400">/ {{ profile.daily_send_cap }}</span></div></div>

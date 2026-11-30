@@ -1,7 +1,7 @@
 {% if flashes %}
 <div class="mb-5 space-y-2" role="status" aria-live="polite">
   {% for f in flashes %}
-  <div data-flash class="alert-{{ {'success':'success','error':'error','warning':'warning'}.get(f.l, 'info') }}">
+  <div data-flash {% if f.l == 'success' %}data-autohide{% endif %} class="alert-{{ {'success':'success','error':'error','warning':'warning'}.get(f.l, 'info') }} shadow-sm">
     <span class="flex-1">{{ f.m }}</span>
     <button type="button" data-dismiss class="text-current opacity-60 hover:opacity-100" aria-label="Dismiss">✕</button>
   </div>

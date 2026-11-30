@@ -44,9 +44,13 @@ EMAIL_STATUSES = (
 FOLLOWUP_STATUSES = ("none", "due", "drafted", "sent", "no_followup", "replied", "closed")
 DRAFT_STATUSES = ("draft", "sending", "sent", "failed", "unknown", "gmail_draft", "cancelled")
 SEND_MODES = ("draft_only", "test_self", "live")
-TEMPLATE_KINDS = ("application", "internship", "referral", "followup")
+TEMPLATE_KINDS = ("application", "internship", "referral", "followup", "outreach", "outreach_followup")
 INBOUND_CLASSES = ("reply", "auto_reply", "hard_bounce", "soft_bounce", "opt_out", "unrelated")
 WORK_MODES = ("remote", "hybrid", "onsite")
+COMPANY_STATUSES = ("Researching", "Suitable", "Contacted", "Applied", "Replied", "Interview", "Rejected", "No response", "Closed")
+CAMPAIGN_STATUSES = ("draft", "active", "paused", "completed", "stopped", "cancelled")
+CAMPAIGN_SCHEDULES = ("once", "interval")
+TARGET_STATUSES = ("pending", "active", "waiting", "paused", "completed", "stopped", "cancelled")
 EXPERIENCE_LEVELS = ("fresher", "entry-level", "internship", "0-2 years")
 
 DEFAULT_TARGET_ROLES = [
@@ -116,6 +120,9 @@ class UserProfile(Base, TimestampMixin):
     send_mode: Mapped[str] = mapped_column(String(20), default="draft_only", nullable=False)
     include_opt_out_line: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     onboarding_completed: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    # Campaign automation: off until the owner explicitly opts in; the emergency stop halts every automated send.
+    automation_opt_in: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    automation_emergency_stop: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
 
     __table_args__ = (
         CheckConstraint("followup_default_days BETWEEN 1 AND 7", name="ck_profile_followup_days"),
@@ -210,8 +217,10 @@ class JobPosting(Base, TimestampMixin):
     relevance_score: Mapped[int] = mapped_column(Integer, default=0, nullable=False, index=True)
     relevance_reasons: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
     duplicate_of_id: Mapped[int | None] = mapped_column(ForeignKey("job_postings.id", ondelete="SET NULL"))
-    origin: Mapped[str] = mapped_column(String(20), default="source", nullable=False)  # source|manual|import|demo
+    origin: Mapped[str] = mapped_column(String(20), default="source", nullable=False)  # source|manual|import|demo|research
     notes: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    company_id: Mapped[int | None] = mapped_column(ForeignKey("companies.id", ondelete="SET NULL"), index=True)
+    department: Mapped[str] = mapped_column(String(200), default="", nullable=False)
 
     source: Mapped[JobSource | None] = relationship(back_populates="jobs")
     applications: Mapped[list[Application]] = relationship(back_populates="job")
@@ -257,6 +266,7 @@ class Contact(Base, TimestampMixin):
     mx_status: Mapped[str] = mapped_column(String(20), default="unchecked", nullable=False)
     notes: Mapped[str] = mapped_column(Text, default="", nullable=False)
     import_batch_id: Mapped[int | None] = mapped_column(ForeignKey("import_batches.id", ondelete="SET NULL"))
+    company_id: Mapped[int | None] = mapped_column(ForeignKey("companies.id", ondelete="SET NULL"), index=True)
 
 
 # ---------------------------------------------------------------- resumes
@@ -317,6 +327,7 @@ class Application(Base, TimestampMixin):
     replied_at: Mapped[datetime | None] = mapped_column(DateTime)
     bounced_at: Mapped[datetime | None] = mapped_column(DateTime)
     closed_at: Mapped[datetime | None] = mapped_column(DateTime)
+    company_id: Mapped[int | None] = mapped_column(ForeignKey("companies.id", ondelete="SET NULL"), index=True)
 
     job: Mapped[JobPosting | None] = relationship(back_populates="applications")
     contact: Mapped[Contact | None] = relationship()
@@ -380,11 +391,17 @@ class EmailDraft(Base, TimestampMixin):
     gmail_message_id: Mapped[str] = mapped_column(String(100), default="", nullable=False)
     gmail_draft_id: Mapped[str] = mapped_column(String(100), default="", nullable=False)
     last_error: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    # Campaign automation: which scheduled thread this draft belongs to, its position in the sequence
+    # (1 = initial email, 2+ = follow-ups) and the content hash the owner approved for automated sending.
+    campaign_target_id: Mapped[int | None] = mapped_column(ForeignKey("campaign_targets.id", ondelete="SET NULL"), index=True)
+    sequence: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    approved_content_hash: Mapped[str] = mapped_column(String(64), default="", nullable=False)
 
     application: Mapped[Application] = relationship()
     contact: Mapped[Contact] = relationship()
     resume: Mapped[Resume | None] = relationship()
     template: Mapped[EmailTemplate | None] = relationship()
+    campaign_target: Mapped[CampaignTarget | None] = relationship(back_populates="drafts", foreign_keys=[campaign_target_id])
     revisions: Mapped[list[EmailDraftRevision]] = relationship(
         back_populates="draft", cascade="all, delete-orphan", order_by="EmailDraftRevision.created_at"
     )
@@ -472,6 +489,9 @@ class GmailSyncState(Base, TimestampMixin):
     last_sync_at: Mapped[datetime | None] = mapped_column(DateTime)
     last_sync_error: Mapped[str] = mapped_column(Text, default="", nullable=False)
     last_full_sync_at: Mapped[datetime | None] = mapped_column(DateTime)
+    # Set when Google rejects the refresh token (expired / revoked); cleared on the next successful connect or refresh.
+    auth_error: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    auth_error_at: Mapped[datetime | None] = mapped_column(DateTime)
 
 
 class AuditLog(Base):
@@ -484,3 +504,127 @@ class AuditLog(Base):
     entity_id: Mapped[str] = mapped_column(String(40), default="", nullable=False)
     detail: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
     ip: Mapped[str] = mapped_column(String(64), default="", nullable=False)
+
+
+# ---------------------------------------------------------------- companies & outreach
+
+
+class Company(Base, TimestampMixin):
+    """A company you research or contact. Research fields only hold data read from official pages."""
+
+    __tablename__ = "companies"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    norm_name: Mapped[str] = mapped_column(String(200), default="", nullable=False, index=True)
+    domain: Mapped[str | None] = mapped_column(String(253), unique=True)
+    website_url: Mapped[str] = mapped_column(String(500), default="", nullable=False)
+    careers_url: Mapped[str] = mapped_column(String(1500), default="", nullable=False)
+    ats_type: Mapped[str] = mapped_column(String(40), default="", nullable=False)
+    ats_identifier: Mapped[str] = mapped_column(String(200), default="", nullable=False)
+    description: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    industry: Mapped[str] = mapped_column(String(200), default="", nullable=False)
+    products: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    tech_focus: Mapped[list[str]] = mapped_column(JSON, default=list)
+    company_size: Mapped[str] = mapped_column(String(100), default="", nullable=False)
+    research_status: Mapped[str] = mapped_column(String(20), default="not_started", nullable=False)
+    research_error: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    research_sources: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    research_log: Mapped[list[str]] = mapped_column(JSON, default=list)
+    researched_at: Mapped[datetime | None] = mapped_column(DateTime)
+    status: Mapped[str] = mapped_column(String(20), default="Researching", nullable=False, index=True)
+    additional_info: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    notes: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    source_id: Mapped[int | None] = mapped_column(ForeignKey("job_sources.id", ondelete="SET NULL"))
+
+    source: Mapped[JobSource | None] = relationship()
+
+
+class OutreachCampaign(Base, TimestampMixin):
+    """HR outreach for one company: positions x recipients, each with its own reviewed email sequence."""
+
+    __tablename__ = "outreach_campaigns"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    company_id: Mapped[int | None] = mapped_column(ForeignKey("companies.id", ondelete="SET NULL"), index=True)
+    status: Mapped[str] = mapped_column(String(20), default="draft", nullable=False, index=True)
+    schedule_kind: Mapped[str] = mapped_column(String(20), default="interval", nullable=False)
+    interval_days: Mapped[int] = mapped_column(Integer, default=2, nullable=False)
+    start_at: Mapped[datetime | None] = mapped_column(DateTime)
+    max_attempts: Mapped[int] = mapped_column(Integer, default=3, nullable=False)
+    max_per_day: Mapped[int] = mapped_column(Integer, default=3, nullable=False)
+    automation_enabled: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    pause_recipient_on_reply: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    custom_note: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    approved_at: Mapped[datetime | None] = mapped_column(DateTime)
+    approved_by: Mapped[str] = mapped_column(String(80), default="", nullable=False)
+    approval_hash: Mapped[str] = mapped_column(String(64), default="", nullable=False)
+    activated_at: Mapped[datetime | None] = mapped_column(DateTime)
+    paused_reason: Mapped[str] = mapped_column(String(300), default="", nullable=False)
+    stop_reason: Mapped[str] = mapped_column(String(300), default="", nullable=False)
+    last_run_at: Mapped[datetime | None] = mapped_column(DateTime)
+    last_run_note: Mapped[str] = mapped_column(String(500), default="", nullable=False)
+
+    company: Mapped[Company | None] = relationship()
+    positions: Mapped[list[CampaignPosition]] = relationship(
+        back_populates="campaign", cascade="all, delete-orphan", order_by="CampaignPosition.sort_order"
+    )
+    targets: Mapped[list[CampaignTarget]] = relationship(back_populates="campaign", cascade="all, delete-orphan", order_by="CampaignTarget.id")
+
+    __table_args__ = (
+        CheckConstraint("interval_days BETWEEN 1 AND 7", name="ck_campaign_interval"),
+        CheckConstraint("max_attempts BETWEEN 1 AND 10", name="ck_campaign_attempts"),
+        CheckConstraint("max_per_day BETWEEN 1 AND 50", name="ck_campaign_per_day"),
+    )
+
+
+class CampaignPosition(Base):
+    __tablename__ = "campaign_positions"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    campaign_id: Mapped[int] = mapped_column(ForeignKey("outreach_campaigns.id", ondelete="CASCADE"), index=True)
+    title: Mapped[str] = mapped_column(String(300), nullable=False)
+    sort_order: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    job_id: Mapped[int | None] = mapped_column(ForeignKey("job_postings.id", ondelete="SET NULL"))
+    resume_id: Mapped[int | None] = mapped_column(ForeignKey("resumes.id", ondelete="SET NULL"))
+    resume_choice_required: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    resume_recommendation: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    match: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+
+    campaign: Mapped[OutreachCampaign] = relationship(back_populates="positions")
+    job: Mapped[JobPosting | None] = relationship()
+    resume: Mapped[Resume | None] = relationship()
+    __table_args__ = (UniqueConstraint("campaign_id", "title", name="uq_campaign_position_title"),)
+
+
+class CampaignTarget(Base, TimestampMixin):
+    """One conversation thread: a position sent to one recipient, with its own schedule."""
+
+    __tablename__ = "campaign_targets"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    campaign_id: Mapped[int] = mapped_column(ForeignKey("outreach_campaigns.id", ondelete="CASCADE"), index=True)
+    position_id: Mapped[int] = mapped_column(ForeignKey("campaign_positions.id", ondelete="CASCADE"), index=True)
+    contact_id: Mapped[int] = mapped_column(ForeignKey("contacts.id", ondelete="RESTRICT"), index=True)
+    application_id: Mapped[int | None] = mapped_column(ForeignKey("applications.id", ondelete="SET NULL"), index=True)
+    status: Mapped[str] = mapped_column(String(20), default="pending", nullable=False, index=True)
+    next_send_at: Mapped[datetime | None] = mapped_column(DateTime, index=True)
+    last_sent_at: Mapped[datetime | None] = mapped_column(DateTime)
+    emails_sent: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    stop_reason: Mapped[str] = mapped_column(String(300), default="", nullable=False)
+    retry_after: Mapped[datetime | None] = mapped_column(DateTime)
+
+    campaign: Mapped[OutreachCampaign] = relationship(back_populates="targets")
+    position: Mapped[CampaignPosition] = relationship()
+    contact: Mapped[Contact] = relationship()
+    application: Mapped[Application | None] = relationship()
+    drafts: Mapped[list[EmailDraft]] = relationship(
+        back_populates="campaign_target", order_by="EmailDraft.sequence", foreign_keys="EmailDraft.campaign_target_id"
+    )
+    __table_args__ = (UniqueConstraint("position_id", "contact_id", name="uq_target_position_contact"),)
+
+
+class SchedulerLease(Base):
+    """Database lease so that only one process runs a background job at a time (rolling deploys, extra workers)."""
+
+    __tablename__ = "scheduler_leases"
+    name: Mapped[str] = mapped_column(String(60), primary_key=True)
+    owner: Mapped[str] = mapped_column(String(120), default="", nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)

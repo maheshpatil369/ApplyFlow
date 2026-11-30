@@ -223,32 +223,39 @@ class Recommendation:
 
 
 def score_resume(resume: Resume, job_title: str, job_skills: list[str], job_text: str) -> ResumeMatch:
-    """Weighted, transparent score: skills 60, role tags 25, title/phrase similarity 15."""
+    """Weighted, transparent score: skills 60, role tags 25, title/phrase similarity 15.
+
+    When the opening lists no recognised skills (e.g. only a position title is known), the skill points cannot be
+    earned by any resume, so role tags (65) and title similarity (35) decide instead — still fully explained.
+    """
     r_skills = resume_skills(resume)
     r_text = resume.extracted_text or ""
     wanted = list(dict.fromkeys(job_skills))
     matched = [s for s in wanted if s in r_skills or skill_in_text(s, r_text)]
     missing = [s for s in wanted if s not in matched]
     explanation = []
+    role_max, phrase_max = (25, 15) if wanted else (65, 35)
     if wanted:
         skill_pts = round(60 * len(matched) / len(wanted))
         explanation.append(f"Skills: {len(matched)}/{len(wanted)} job skills found in resume → {skill_pts}/60")
     else:
         skill_pts = 0
-        explanation.append("Skills: job lists no recognised skills → 0/60")
+        explanation.append("Skills: the opening lists no recognised skills, so role tags and title similarity decide")
 
     job_roles = match_roles(job_title)
     tags = [t.lower() for t in resume.role_tags or []]
     tag_hits = [r for r in job_roles if r in tags]
-    role_pts = 25 if tag_hits else 0
+    role_pts = role_max if tag_hits else 0
     explanation.append(
-        f"Role tags: {', '.join(tag_hits)} → 25/25" if tag_hits else f"Role tags: none of {job_roles or ['(no role)']} tagged → 0/25"
+        f"Role tags: {', '.join(tag_hits)} → {role_max}/{role_max}"
+        if tag_hits
+        else f"Role tags: none of {job_roles or ['(no role)']} tagged → 0/{role_max}"
     )
 
-    headline = " ".join(tags) + " " + r_text[:600]
+    headline = " ".join(tags) + " " + (resume.label or "") + " " + r_text[:600]
     sim = fuzz.token_set_ratio(job_title.lower(), headline.lower())
-    phrase_pts = round(15 * sim / 100)
-    explanation.append(f"Title similarity: {sim:.0f}% → {phrase_pts}/15")
+    phrase_pts = round(phrase_max * sim / 100)
+    explanation.append(f"Title similarity: {sim:.0f}% → {phrase_pts}/{phrase_max}")
     return ResumeMatch(
         resume_id=resume.id,
         label=resume.label,

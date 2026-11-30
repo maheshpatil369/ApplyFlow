@@ -140,6 +140,8 @@ def exchange_code(db: Session, code: str, verifier: str, transport: httpx.BaseTr
     state.scopes = " ".join(sorted(granted))
     state.connected_at = utcnow()
     state.history_id = ""
+    state.auth_error = ""
+    state.auth_error_at = None
     db.flush()
     client_api = GmailClient(db, transport=transport)
     profile = client_api.get_profile()
@@ -168,11 +170,33 @@ def disconnect(db: Session, transport: httpx.BaseTransport | None = None) -> Non
     state.email_address = ""
     state.connected_at = None
     state.history_id = ""
+    state.auth_error = ""
+    state.auth_error_at = None
     db.commit()
 
 
 def is_connected(db: Session) -> bool:
     return bool(get_gmail_state(db).refresh_token_enc)
+
+
+def needs_reconnect(db: Session) -> bool:
+    """True when Google rejected the stored refresh token (expired / revoked authorization)."""
+    st = get_gmail_state(db)
+    return bool(st.refresh_token_enc and st.auth_error)
+
+
+def record_auth_error(db: Session, message: str) -> None:
+    """Persist an authorization failure so the UI shows "reconnect" and campaign automation pauses."""
+    st = get_gmail_state(db)
+    st.auth_error = message[:500]
+    st.auth_error_at = utcnow()
+    try:
+        from app.services.campaigns import pause_all_for_gmail_auth
+
+        pause_all_for_gmail_auth(db, message)
+    except Exception:  # never let bookkeeping hide the original authorization error
+        log.exception("could not pause campaigns after a Gmail authorization error")
+    db.commit()
 
 
 def _safe_error(resp: httpx.Response) -> str:
@@ -233,13 +257,18 @@ class GmailClient:
         if resp.status_code != 200:
             detail = _safe_error(resp)
             if resp.status_code in (400, 401) and "invalid_grant" in resp.text:
-                raise GmailNotConnected("Gmail authorization expired or was revoked — reconnect Gmail in Settings.", resp.status_code)
+                message = "Gmail authorization expired or was revoked — reconnect Gmail in Settings."
+                record_auth_error(self.db, message)
+                raise GmailNotConnected(message, resp.status_code)
             raise GmailError(
                 f"Token refresh failed (HTTP {resp.status_code}): {detail}", resp.status_code, retryable=resp.status_code >= 500
             )
         data = resp.json()
         st.access_token_enc = encrypt(data["access_token"])
         st.access_token_expires_at = utcnow() + timedelta(seconds=int(data.get("expires_in", 3600)) - 60)
+        st.auth_error = ""
+        st.auth_error_at = None
+        # Only the token columns are pending here: callers commit their own work before calling the API.
         self.db.commit()
         return str(data["access_token"])
 
@@ -264,6 +293,11 @@ class GmailClient:
             if resp.status_code >= 500:
                 raise GmailError(
                     f"Gmail server error (HTTP {resp.status_code})", resp.status_code, retryable=True, ambiguous=method == "POST"
+                )
+            if resp.status_code == 403 and "insufficient" in resp.text.lower():
+                raise GmailError(
+                    "Gmail permission missing for this action (insufficient scope) — reconnect Gmail and grant the requested access.",
+                    403,
                 )
             if resp.status_code >= 400:
                 raise GmailError(f"Gmail API error (HTTP {resp.status_code}): {_safe_error(resp)}", resp.status_code)

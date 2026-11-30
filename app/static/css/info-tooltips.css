@@ -1,62 +1,30 @@
-/* Shared help icons; their placement does not change the surrounding layout. */
+/* Contextual help ("i") buttons and their popover. Colours come from the theme tokens in app.css. */
 .info-icon {
   display: inline-flex;
-  width: 1rem;
-  height: 1rem;
-  flex: 0 0 1rem;
+  width: 1.05rem;
+  height: 1.05rem;
+  flex: 0 0 1.05rem;
   align-items: center;
   justify-content: center;
-  margin-inline-start: .25rem;
-  border: 1px solid #cbd5e1;
+  margin-inline-start: .3rem;
+  border: 1px solid rgb(var(--c-slate-300));
   border-radius: 9999px;
-  background: #fff;
-  color: #64748b;
-  font-size: 10px;
-  font-weight: 700;
-  line-height: 1;
+  background: rgb(var(--c-surface));
+  color: rgb(var(--c-slate-500));
+  font: italic 700 10px/1 Georgia, "Times New Roman", serif;
   vertical-align: middle;
+  text-transform: none;
+  letter-spacing: 0;
   cursor: help;
-  opacity: .72;
-  transition: opacity 120ms ease, color 120ms ease, border-color 120ms ease;
+  transition: color 120ms ease, border-color 120ms ease, background-color 120ms ease;
 }
 
 .info-icon:hover,
-.info-icon:focus-visible {
-  border-color: #94a3b8;
-  color: #334155;
-  opacity: 1;
-}
-
-.info-trigger {
-  position: relative;
-}
-
-.info-trigger::after {
-  position: absolute;
-  top: 2px;
-  right: 3px;
-  z-index: 2;
-  display: inline-flex;
-  width: 13px;
-  height: 13px;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid currentColor;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, .92);
-  color: #64748b;
-  content: "i";
-  font-size: 9px;
-  font-weight: 700;
-  line-height: 1;
-  opacity: .68;
-  pointer-events: none;
-}
-
-.info-trigger:hover::after,
-.info-trigger:focus-visible::after {
-  color: #334155;
-  opacity: 1;
+.info-icon:focus-visible,
+.info-icon[aria-expanded="true"] {
+  border-color: rgb(var(--c-brand-400));
+  background: rgb(var(--c-brand-50));
+  color: rgb(var(--c-brand-700));
 }
 
 .info-tooltip-popup {
@@ -65,21 +33,24 @@
   top: 8px;
   left: 8px;
   width: max-content;
-  max-width: min(18rem, calc(100vw - 16px));
-  padding: .55rem .7rem;
-  border: 1px solid #334155;
-  border-radius: .5rem;
-  background: #0f172a;
-  color: #f8fafc;
-  box-shadow: 0 8px 24px rgba(15, 23, 42, .22);
-  font-size: .75rem;
+  max-width: min(22rem, calc(100vw - 16px));
+  padding: .6rem .75rem;
+  border: 1px solid rgb(var(--c-slate-700));
+  border-radius: .6rem;
+  background: rgb(var(--c-slate-900));
+  color: rgb(var(--c-slate-50));
+  box-shadow: 0 10px 30px rgb(var(--c-shadow) / .25);
+  font-size: .78rem;
   font-weight: 400;
-  line-height: 1.4;
+  line-height: 1.45;
+  text-transform: none;
+  letter-spacing: normal;
   overflow-wrap: anywhere;
+  white-space: pre-line;
   pointer-events: none;
 }
 
-/* app.js updates this same-origin rule through CSSOM to honor the page CSP. */
+/* app.js updates this same-origin rule through CSSOM to honour the page CSP (no inline styles). */
 .info-tooltip-popup.info-tooltip-position {
   top: 8px;
   left: 8px;

@@ -1,0 +1,23 @@
+{# Server-rendered grouped bar chart. Hover: native SVG <title> per bar; identity: legend + direct label on the latest week. #}
+{% macro bar_chart(ch, title, desc) -%}
+<figure class="space-y-2">
+  <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600" aria-hidden="true">
+    {% for name, cls in ch.legend %}<span class="inline-flex items-center gap-1.5"><svg class="h-2.5 w-2.5" viewBox="0 0 10 10"><rect width="10" height="10" rx="2" class="{{ cls }}"/></svg>{{ name }}</span>{% endfor %}
+  </div>
+  <svg viewBox="0 0 {{ ch.width }} {{ ch.height }}" class="h-auto w-full" role="img" aria-label="{{ title }}: {{ desc }}">
+    {% for y, v in ch.ticks %}
+      <line x1="{{ ch.plot_left }}" x2="{{ ch.plot_right }}" y1="{{ '%.1f' % y }}" y2="{{ '%.1f' % y }}" class="stroke-chart-grid" stroke-width="1"/>
+      <text x="{{ ch.plot_left - 6 }}" y="{{ '%.1f' % (y + 3.5) }}" text-anchor="end" font-size="10" class="fill-ink-muted">{{ v }}</text>
+    {% endfor %}
+    {% for b in ch.bars %}
+      <g><title>{{ b.series }}, week of {{ b.label }}: {{ b.value }}</title>
+        <rect x="{{ '%.1f' % (b.x - 1) }}" y="12" width="{{ '%.1f' % (b.w + 2) }}" height="{{ '%.1f' % (ch.baseline - 12) }}" fill="transparent"/>
+        {% if b.path %}<path d="{{ b.path }}" class="{{ b.cls }}"/>{% endif %}
+      </g>
+    {% endfor %}
+    {% for x, y, v in ch.end_labels %}<text x="{{ '%.1f' % x }}" y="{{ '%.1f' % y }}" text-anchor="middle" font-size="10" font-weight="600" class="fill-ink">{{ v }}</text>{% endfor %}
+    {% for x, lab in ch.xlabels %}<text x="{{ '%.1f' % x }}" y="{{ ch.height - 8 }}" text-anchor="middle" font-size="10" class="fill-ink-muted">{{ lab }}</text>{% endfor %}
+  </svg>
+  {% if ch.empty %}<figcaption class="text-xs text-slate-500">No activity recorded in these weeks yet.</figcaption>{% endif %}
+</figure>
+{%- endmacro %}

@@ -1,22 +1,26 @@
 {% extends "base.html" %}
-{% from "macros.html" import icon, empty, tip %}
-{% block title %}Overview{% endblock %}
-{% block crumbs %}Overview{% endblock %}
+{% from "macros.html" import icon, empty, tip, help, meter %}
+{% from "partials/charts.html" import bar_chart %}
+{% block title %}Dashboard{% endblock %}
+{% block crumbs %}Dashboard{% endblock %}
 {% block content %}
-<div class="mb-6 flex flex-wrap items-end justify-between gap-3">
+<div class="page-head">
   <div>
     <h1>{% if profile.full_name %}Hello, {{ profile.full_name.split()[0] }}{% else %}Welcome to ApplyFlow{% endif %}</h1>
-    <p class="mt-1 text-sm text-slate-500">Review new leads, apply on official sites, and send only the emails you approve.</p>
+    <p class="page-sub">Research companies, reach the right people with personalised emails, and track every reply — only what you approve is sent.</p>
   </div>
-  <form method="post" action="/jobs/discover"><input type="hidden" name="csrf_token" value="{{ csrf }}">
-    <button class="btn-primary">{{ icon("refresh", "h-4 w-4") }} Run discovery now</button></form>
+  <div class="flex flex-wrap gap-2">
+    <a href="/outreach" class="btn-primary">{{ icon("target", "h-4 w-4") }} New HR outreach</a>
+    <form method="post" action="/jobs/discover"><input type="hidden" name="csrf_token" value="{{ csrf }}">
+      <button class="btn-secondary">{{ icon("refresh", "h-4 w-4") }} Run discovery</button></form>
+  </div>
 </div>
 
 {% set done = checklist | selectattr(1) | list | length %}
 {% if done < checklist | length %}
 <div class="card mb-6">
   <div class="card-header"><h2>Get set up</h2><span class="text-xs text-slate-500">{{ done }} of {{ checklist | length }} done</span></div>
-  <ul class="divide-y divide-slate-100">
+  <ul class="divide-y divide-slate-200/70">
     {% for label, ok, href in checklist %}
     <li class="flex items-center gap-3 px-5 py-3 text-sm">
       <span class="flex h-6 w-6 items-center justify-center rounded-full {% if ok %}bg-emerald-100 text-emerald-700{% else %}bg-slate-100 text-slate-400{% endif %}">{{ icon("check", "h-4 w-4") }}</span>
@@ -28,26 +32,20 @@
 </div>
 {% endif %}
 
-<div class="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-  <a href="/jobs?today=1" class="stat no-underline hover:border-brand-300"><div class="stat-label">New leads today</div><div class="stat-value">{{ cards.new_today }}</div>
-    <div class="mt-1 text-xs text-slate-500">target {{ profile.daily_lead_target_min }}–{{ profile.daily_lead_target_max }}</div></a>
-  <a href="/jobs?status=Saved" class="stat no-underline hover:border-brand-300"><div class="stat-label">Saved jobs</div><div class="stat-value">{{ cards.saved }}</div></a>
-  <a href="/applications" class="stat no-underline hover:border-brand-300"><div class="stat-label">Marked applied</div><div class="stat-value">{{ cards.applied }}</div></a>
-  <a href="/tracking" class="stat no-underline hover:border-brand-300"><div class="stat-label">Emails sent</div><div class="stat-value">{{ cards.emails_sent }}</div>
-    <div class="mt-1 text-xs text-slate-500">{{ cards.sent_today }} today · cap {{ profile.daily_send_cap }}</div></a>
-  <a href="/applications?status=Reply+Received" class="stat no-underline hover:border-brand-300"><div class="stat-label">Replies</div><div class="stat-value">{{ cards.replies }}</div></a>
-  <a href="/followups" class="stat no-underline hover:border-brand-300"><div class="stat-label">Follow-ups due</div><div class="stat-value">{{ cards.followups_due }}</div></a>
+{% set k = dash.cards %}
+<div class="grid grid-cols-2 gap-3 md:grid-cols-4">
+  <a href="/companies" class="stat"><div class="stat-label">Companies</div><div class="stat-value">{{ k.companies }}</div><div class="stat-sub">researched or contacted</div></a>
+  <a href="/contacts" class="stat"><div class="stat-label">HR contacts</div><div class="stat-value">{{ k.contacts }}</div><div class="stat-sub">linked to companies or emailed</div></a>
+  <a href="/jobs" class="stat"><div class="stat-label">Discovered jobs</div><div class="stat-value">{{ k.jobs }}</div><div class="stat-sub">{{ cards.new_today }} new today · target {{ profile.daily_lead_target_min }}–{{ profile.daily_lead_target_max }}</div></a>
+  <a href="/tracking" class="stat"><div class="stat-label">Emails sent</div><div class="stat-value">{{ k.emails_sent }}</div><div class="stat-sub">{{ cards.sent_today }} today · cap {{ profile.daily_send_cap }}</div></a>
+  <a href="/campaigns" class="stat"><div class="stat-label">Scheduled campaigns</div><div class="stat-value">{{ k.campaigns_active }}</div><div class="stat-sub">{{ k.threads_scheduled }} thread{{ '' if k.threads_scheduled == 1 else 's' }} scheduled{% if k.campaigns_review %} · {{ k.campaigns_review }} to review{% endif %}</div></a>
+  <a href="/followups?tab=pending" class="stat"><div class="stat-label">Pending follow-ups</div><div class="stat-value">{{ k.followups_pending }}</div><div class="stat-sub">drafts + reminders due</div></a>
+  <a href="/tracking?status=replied" class="stat"><div class="stat-label">Replies received</div><div class="stat-value">{{ k.replies }}</div><div class="stat-sub">detected in Gmail or marked by you</div></a>
+  <a href="/applications" class="stat"><div class="stat-label">Applications submitted</div><div class="stat-value">{{ k.applied }}</div><div class="stat-sub">on official sites</div></a>
 </div>
 
-{% if below_target %}
-<div class="alert-info mt-4">
-  {{ icon("alert", "h-5 w-5 shrink-0") }}
-  <div>
-    <strong>{{ cards.new_today }} new relevant lead{{ '' if cards.new_today == 1 else 's' }} today</strong> (target {{ profile.daily_lead_target_min }}–{{ profile.daily_lead_target_max }}).
-    {% if not active_sources %}You have no active sources yet — <a href="/sources">add compliant sources</a>.
-    {% else %}{{ active_sources | length }} active source{{ '' if active_sources|length == 1 else 's' }} produced this many matches; ApplyFlow never invents leads to reach a target. Add more company boards or feeds in <a href="/sources">Sources</a>, or widen preferences in <a href="/settings">Settings</a>.{% endif %}
-  </div>
-</div>
+{% if below_target and active_sources %}
+<div class="alert-info mt-4">{{ icon("alert", "h-5 w-5 shrink-0") }}<div><strong>{{ cards.new_today }} new relevant lead{{ '' if cards.new_today == 1 else 's' }} today</strong> (target {{ profile.daily_lead_target_min }}–{{ profile.daily_lead_target_max }}). ApplyFlow never invents leads — add more company boards in <a href="/sources">Sources</a> or research companies in <a href="/companies">Company Research</a>.</div></div>
 {% endif %}
 {% if failing %}
 <div class="alert-warning mt-3">{{ icon("alert", "h-5 w-5 shrink-0") }}<div>{{ failing | length }} source{{ '' if failing|length == 1 else 's' }} reported errors on the last run. <a href="/sources">Check source health</a>.</div></div>
@@ -55,9 +53,51 @@
 
 <div class="mt-6 grid gap-6 lg:grid-cols-3">
   <section class="card lg:col-span-2">
+    <div class="card-header"><h2>Weekly email activity</h2><span class="text-xs text-slate-500">last 8 weeks · weeks start Monday</span></div>
+    <div class="card-body">{{ bar_chart(dash.email_chart, "Emails sent and replies per week", "sent emails and replies received per week") }}</div>
+  </section>
+  <section class="card">
+    <div class="card-header"><h2>Reply rate {{ help("tracking") }}</h2></div>
+    <div class="card-body">
+      {% if dash.reply_rate is not none %}
+        <p class="text-4xl font-semibold tabular-nums text-slate-900">{{ dash.reply_rate }}%</p>
+        <p class="mt-1 text-sm text-slate-600">{{ dash.reply_num }} repl{{ 'y' if dash.reply_num == 1 else 'ies' }} from {{ dash.reply_den }} first email{{ '' if dash.reply_den == 1 else 's' }} that did not bounce.</p>
+      {% else %}
+        <p class="text-4xl font-semibold text-slate-300">—</p>
+        <p class="mt-1 text-sm text-slate-500">Appears after your first email is accepted by Gmail.</p>
+      {% endif %}
+      <p class="help mt-3">Replies ÷ (first emails sent − hard bounces). Opens are not tracked.</p>
+    </div>
+  </section>
+  <section class="card lg:col-span-2">
+    <div class="card-header"><h2>Application activity</h2><span class="text-xs text-slate-500">last 8 weeks</span></div>
+    <div class="card-body">{{ bar_chart(dash.app_chart, "Applications per week", "applications submitted on official sites and application emails sent per week") }}
+      <details class="mt-3 text-xs"><summary class="text-brand-700">Show as table</summary>
+        <div class="table-wrap mt-2"><table class="table"><thead><tr><th>Week of</th><th>Emails sent</th><th>Replies</th><th>Applied on portal</th><th>Email applications</th></tr></thead>
+          <tbody class="divide-y divide-slate-200/70">{% for w, s, r, a, o in dash.table %}<tr><td>{{ w }}</td><td>{{ s }}</td><td>{{ r }}</td><td>{{ a }}</td><td>{{ o }}</td></tr>{% endfor %}</tbody></table></div></details>
+    </div>
+  </section>
+  <section class="card">
+    <div class="card-header"><h2>Campaign performance</h2><a href="/campaigns" class="text-sm">All</a></div>
+    {% if dash.campaigns %}
+    <ul class="divide-y divide-slate-200/70 text-sm">
+      {% for row in dash.campaigns %}
+      <li class="px-5 py-3">
+        <div class="flex items-center justify-between gap-2"><a href="/campaigns/{{ row.c.id }}" class="truncate font-medium">{{ row.c.name }}</a><span class="{{ row.c.status | badge }}">{{ row.c.status }}</span></div>
+        <p class="mt-0.5 text-xs text-slate-500">{{ row.sent }} sent · {{ row.replied }} of {{ row.threads_sent }} thread{{ '' if row.threads_sent == 1 else 's' }} replied{% if row.rate is not none %} ({{ row.rate }}%){% endif %}</p>
+        {% if row.rate is not none %}<div class="mt-1.5">{{ meter(row.rate) }}</div>{% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}<div class="p-5">{{ empty("No campaigns yet", "Start an HR outreach to create personalised emails per position.", "/outreach", "New HR outreach", "target") }}</div>{% endif %}
+  </section>
+</div>
+
+<div class="mt-6 grid gap-6 lg:grid-cols-3">
+  <section class="card lg:col-span-2">
     <div class="card-header"><h2>Top new leads</h2><a href="/jobs" class="text-sm">View all</a></div>
     {% if top_jobs %}
-    <ul class="divide-y divide-slate-100">
+    <ul class="divide-y divide-slate-200/70">
       {% for j in top_jobs %}
       <li class="flex items-center gap-3 px-5 py-3">
         <span class="{{ j.relevance_score | score_class }}">{{ j.relevance_score }}</span>
@@ -70,21 +110,21 @@
       {% endfor %}
     </ul>
     {% else %}
-    <div class="p-5">{{ empty("No new leads yet", "Add sources and run discovery. Only jobs that pass your filters appear here.", "/sources", "Add a source", "search") }}</div>
+    <div class="p-5">{{ empty("No new leads yet", "Add sources or research a company. Only jobs that pass your filters appear here.", "/companies", "Research a company", "search") }}</div>
     {% endif %}
   </section>
   <section class="card">
     <div class="card-header"><h2>Recent activity</h2></div>
     {% if recent %}
-    <ul class="divide-y divide-slate-100 text-sm">
+    <ul class="divide-y divide-slate-200/70 text-sm">
       {% for e in recent %}
       <li class="px-5 py-3"><a href="/applications/{{ e.application_id }}" class="font-medium text-slate-800">{{ e.kind.replace('_', ' ') | capitalize }}</a>
         <p class="truncate text-xs text-slate-500">{{ e.detail }}</p><p class="text-xs text-slate-400">{{ e.at | localdt }}</p></li>
       {% endfor %}
     </ul>
-    {% else %}<p class="p-5 text-sm text-slate-500">Nothing yet. Activity appears when you mark jobs applied or draft emails.</p>{% endif %}
+    {% else %}<p class="p-5 text-sm text-slate-500">Nothing yet. Activity appears when you draft emails or mark jobs applied.</p>{% endif %}
     {% if cards.awaiting_review %}
-    <div class="border-t border-slate-100 p-4"><a href="/queue" class="btn-secondary w-full">{{ cards.awaiting_review }} draft{{ '' if cards.awaiting_review == 1 else 's' }} awaiting your review</a></div>
+    <div class="border-t border-slate-200/70 p-4"><a href="/queue" class="btn-secondary w-full">{{ cards.awaiting_review }} draft{{ '' if cards.awaiting_review == 1 else 's' }} awaiting your review</a></div>
     {% endif %}
   </section>
 </div>

@@ -81,6 +81,14 @@ def local_day_bounds_utc(day: date) -> tuple[datetime, datetime]:
     )
 
 
+def local_to_utc(day: str | date, hhmm: str = "09:00") -> datetime:
+    """Local calendar date + 'HH:MM' (APPLYFLOW_TIMEZONE, default Asia/Kolkata) -> naive UTC."""
+    d = date.fromisoformat(day) if isinstance(day, str) else day
+    hour, _, minute = (hhmm or "09:00").partition(":")
+    local = datetime.combine(d, time(int(hour), int(minute or 0)), tzinfo=tz())
+    return local.astimezone(ZoneInfo("UTC")).replace(tzinfo=None)
+
+
 def to_local(dt: datetime | None) -> datetime | None:
     if dt is None:
         return None

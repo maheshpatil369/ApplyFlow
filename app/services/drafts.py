@@ -11,9 +11,9 @@ import json
 import secrets
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import timedelta
+from datetime import datetime, timedelta
 
-from sqlalchemy import func, select, update
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.orm import Session
 
 from app.db import utcnow
@@ -32,10 +32,11 @@ from app.models import (
 from app.services import email_utils as eu
 from app.services.common import add_event, audit, get_gmail_state, get_profile, local_date_of, local_day_bounds_utc, local_today
 from app.services.gmail import SCOPE_COMPOSE, GmailClient, GmailError, GmailNotConnected
-from app.services.resumes import all_resumes, read_resume_bytes, recommend_resume, resume_skills
+from app.services.resumes import ResumeError, all_resumes, read_resume_bytes, recommend_resume, resume_path, resume_skills
 from app.services.templating_engine import DEFAULT_TEMPLATES, OPT_OUT_LINE, build_values, render
 
 MAX_SEND_ATTEMPTS = 3
+STALE_SENDING = timedelta(minutes=15)
 
 GmailFactory = Callable[[Session], GmailClient]
 
@@ -111,21 +112,46 @@ def _job_skills(app: Application) -> tuple[list[str], str]:
     return extract_skills(app.job_title), app.job_title
 
 
-def create_draft(
+_AUTO = object()
+
+
+@dataclass
+class RenderedDraft:
+    subject: str
+    body: str
+    warnings: list[str]
+    resume_id: int | None
+    requires_choice: bool
+    recommendation: dict
+
+
+def render_draft_content(
     db: Session,
     app: Application,
     contact: Contact,
     template: EmailTemplate,
     kind: str = "initial",
     profile: UserProfile | None = None,
-) -> EmailDraft:
+    *,
+    resume_id: object = _AUTO,
+    resume_choice_required: bool | None = None,
+    extra_values: dict[str, str] | None = None,
+    original_subject: str | None = None,
+) -> RenderedDraft:
+    """Render subject/body for an application from a template using only real profile, resume and job data."""
     profile = profile or get_profile(db)
     job_skills, job_text = _job_skills(app)
     resumes = all_resumes(db)
     rec = recommend_resume(resumes, app.job_title, job_skills, job_text)
     attach = kind == "initial"
-    resume_id = rec.recommended_id if attach else None
-    chosen = next((r for r in resumes if r.id == resume_id), None)
+    chosen_id: int | None
+    if not attach:
+        chosen_id = None
+    elif resume_id is _AUTO:
+        chosen_id = rec.recommended_id
+    else:
+        chosen_id = resume_id if isinstance(resume_id, int) else None
+    chosen = next((r for r in resumes if r.id == chosen_id), None)
     values = build_values(
         profile=profile,
         company=app.company,
@@ -133,39 +159,84 @@ def create_draft(
         contact_name=contact.name,
         job_skills=job_skills,
         resume_skill_list=resume_skills(chosen) if chosen else [],
-        original_subject=app.original_subject,
+        original_subject=app.original_subject if original_subject is None else original_subject,
         original_sent_date=local_date_of(app.sent_at) if app.sent_at else None,
     )
+    values.update(extra_values or {})
     result = render(template.subject, template.body, values)
     body = result.body
-    if profile.include_opt_out_line and kind == "initial":
+    if profile.include_opt_out_line and attach:
         body = body + "\n\n" + OPT_OUT_LINE
+    requires = rec.requires_choice if resume_choice_required is None else resume_choice_required
+    return RenderedDraft(
+        subject=result.subject,
+        body=body,
+        warnings=result.errors + result.warnings,
+        resume_id=chosen_id,
+        requires_choice=attach and requires,
+        recommendation=rec.as_dict(),
+    )
+
+
+def create_draft(
+    db: Session,
+    app: Application,
+    contact: Contact,
+    template: EmailTemplate,
+    kind: str = "initial",
+    profile: UserProfile | None = None,
+    *,
+    resume_id: object = _AUTO,
+    resume_choice_required: bool | None = None,
+    extra_values: dict[str, str] | None = None,
+    original_subject: str | None = None,
+    campaign_target_id: int | None = None,
+    sequence: int = 1,
+) -> EmailDraft:
+    rendered = render_draft_content(
+        db,
+        app,
+        contact,
+        template,
+        kind,
+        profile,
+        resume_id=resume_id,
+        resume_choice_required=resume_choice_required,
+        extra_values=extra_values,
+        original_subject=original_subject,
+    )
+    attach = kind == "initial"
     draft = EmailDraft(
         application_id=app.id,
         contact_id=contact.id,
         template_id=template.id,
         kind=kind,
         to_email=contact.email,
-        subject=result.subject,
-        body_text=body,
-        resume_id=resume_id,
-        attach_resume=attach,
-        resume_choice_required=attach and rec.requires_choice,
-        resume_recommendation=rec.as_dict(),
-        render_warnings=result.errors + result.warnings,
+        subject=rendered.subject,
+        body_text=rendered.body,
+        resume_id=rendered.resume_id,
+        attach_resume=attach and rendered.resume_id is not None if resume_id is not _AUTO else attach,
+        resume_choice_required=rendered.requires_choice,
+        resume_recommendation=rendered.recommendation,
+        render_warnings=rendered.warnings,
         idempotency_key=secrets.token_hex(16),
+        campaign_target_id=campaign_target_id,
+        sequence=sequence,
     )
     if kind == "followup":
         draft.in_reply_to = app.original_message_id
         draft.thread_id = app.gmail_thread_id
     db.add(draft)
     db.flush()
-    db.add(EmailDraftRevision(draft_id=draft.id, subject=draft.subject, body_text=draft.body_text, resume_id=resume_id, reason="created"))
+    db.add(
+        EmailDraftRevision(draft_id=draft.id, subject=draft.subject, body_text=draft.body_text, resume_id=draft.resume_id, reason="created")
+    )
     if app.email_status in ("None", ""):
         app.email_status = "Draft"
     if app.contact_id is None:
         app.contact_id = contact.id
-    add_event(db, app, "email_drafted", f"{kind.title()} draft #{draft.id} to {contact.email} from '{template.name}'")
+    label = "Initial" if kind == "initial" else f"Follow-up {sequence - 1}" if campaign_target_id else "Follow-up"
+    add_event(db, app, "email_drafted", f"{label} draft #{draft.id} to {contact.email} from '{template.name}'")
     return draft
 
 
@@ -189,6 +260,12 @@ def update_draft(db: Session, draft: EmailDraft, subject: str, body: str, resume
                 draft_id=draft.id, subject=draft.subject, body_text=draft.body_text, resume_id=draft.resume_id, reason="edit"
             )
         )
+    if draft.approved_content_hash and draft.approved_content_hash != content_hash(draft):
+        # Material change after campaign approval: automation must not send it until it is approved again.
+        draft.approved_content_hash = ""
+        from app.services.campaigns import on_draft_changed
+
+        on_draft_changed(db, draft)
     return draft
 
 
@@ -267,7 +344,15 @@ def check_draft(db: Session, draft: EmailDraft, profile: UserProfile | None = No
             chk.attachment_size = resume.size_bytes
             if resume.size_bytes > 10 * 1024 * 1024:
                 chk.blockers.append("Attachment exceeds 10 MB.")
+            if not resume.is_active:
+                chk.warnings.append(f"Resume '{resume.label}' is archived (inactive). Check it is still the version you want.")
+            if not attachment_file_ok(resume):
+                chk.blockers.append(
+                    f"The resume file for '{resume.label}' is missing from storage. Re-upload it on the Resumes page "
+                    "(on a hosted server, keep APPLYFLOW_DATA_DIR on a persistent volume)."
+                )
 
+    campaign = draft.campaign_target.campaign if draft.campaign_target is not None else None
     if draft.kind == "initial":
         already = db.scalar(
             select(func.count(EmailDraft.id)).where(
@@ -277,14 +362,19 @@ def check_draft(db: Session, draft: EmailDraft, profile: UserProfile | None = No
         if already:
             chk.blockers.append("An application email was already sent for this application — use the Follow-up Manager.")
         cutoff = utcnow() - timedelta(days=profile.recontact_cooldown_days)
-        recent = db.scalar(
-            select(func.count(EmailDraft.id)).where(
-                EmailDraft.contact_id == contact.id,
-                EmailDraft.status == "sent",
-                EmailDraft.sent_at >= cutoff,
-                EmailDraft.id != draft.id,
-            )
+        recent_q = select(func.count(EmailDraft.id)).where(
+            EmailDraft.contact_id == contact.id,
+            EmailDraft.status == "sent",
+            EmailDraft.sent_at >= cutoff,
+            EmailDraft.id != draft.id,
         )
+        if campaign is not None:
+            # Positions you approved together in one campaign are not "repeated contact" for each other.
+            from app.models import CampaignTarget
+
+            same_campaign = select(CampaignTarget.id).where(CampaignTarget.campaign_id == campaign.id)
+            recent_q = recent_q.where(or_(EmailDraft.campaign_target_id.is_(None), EmailDraft.campaign_target_id.not_in(same_campaign)))
+        recent = db.scalar(recent_q)
         if recent:
             chk.blockers.append(
                 f"You already emailed {contact.email} in the last {profile.recontact_cooldown_days} days — avoid repeated contact."
@@ -303,8 +393,9 @@ def check_draft(db: Session, draft: EmailDraft, profile: UserProfile | None = No
                 EmailDraft.application_id == app.id, EmailDraft.kind == "followup", EmailDraft.status == "sent"
             )
         )
-        if (sent_fus or 0) >= profile.max_followups_per_application:
-            chk.blockers.append(f"Follow-up limit reached ({profile.max_followups_per_application} per application).")
+        limit = (campaign.max_attempts - 1) if campaign is not None else profile.max_followups_per_application
+        if (sent_fus or 0) >= limit:
+            chk.blockers.append(f"Follow-up limit reached ({limit} per application).")
 
     chk.sent_today = live_sent_today(db)
     if profile.send_mode == "live" and chk.sent_today >= profile.daily_send_cap:
@@ -312,6 +403,8 @@ def check_draft(db: Session, draft: EmailDraft, profile: UserProfile | None = No
     state = get_gmail_state(db)
     if not state.refresh_token_enc:
         chk.blockers.append("Gmail is not connected.")
+    elif state.auth_error:
+        chk.blockers.append("Gmail authorization expired or was revoked — reconnect Gmail in Settings.")
     elif profile.send_mode == "draft_only" and SCOPE_COMPOSE not in state.scopes.split():
         chk.blockers.append(
             "Draft-only mode needs the gmail.compose permission (GMAIL_DRAFTS_ENABLED=true, then reconnect Gmail) — "
@@ -330,6 +423,14 @@ class SendOutcome:
     status: str
     message: str
     event: EmailSendEvent | None = None
+
+
+def attachment_file_ok(resume: Resume) -> bool:
+    """The stored PDF exists inside the private resume directory (checksum is verified again when reading)."""
+    try:
+        return resume_path(resume).is_file()
+    except ResumeError:
+        return False
 
 
 def _attachment(draft: EmailDraft) -> tuple[str, bytes] | None:
@@ -362,12 +463,12 @@ def reconcile_unknown(db: Session, draft: EmailDraft, client: GmailClient) -> bo
     if not ids:
         return False
     msg = client.get_message(ids[0], fmt="metadata")
-    _mark_sent(db, draft, ids[0], str(msg.get("threadId", "")), note="Confirmed in Gmail Sent after an ambiguous attempt")
+    mark_sent(db, draft, ids[0], str(msg.get("threadId", "")), note="Confirmed in Gmail Sent after an ambiguous attempt")
     return True
 
 
-def _mark_sent(db: Session, draft: EmailDraft, gmail_id: str, thread_id: str, note: str = "") -> None:
-    now = utcnow()
+def mark_sent(db: Session, draft: EmailDraft, gmail_id: str, thread_id: str, note: str = "", at: datetime | None = None) -> None:
+    now = at or utcnow()
     draft.status = "sent"
     draft.sent_at = now
     draft.gmail_message_id = gmail_id
@@ -378,7 +479,7 @@ def _mark_sent(db: Session, draft: EmailDraft, gmail_id: str, thread_id: str, no
     if draft.kind == "initial":
         app.email_status = "Sent"
         app.sent_at = now
-        app.gmail_thread_id = thread_id
+        app.gmail_thread_id = thread_id or app.gmail_thread_id
         app.original_message_id = draft.rfc822_message_id
         app.original_subject = draft.subject
         app.resume_id = draft.resume_id if draft.attach_resume else app.resume_id
@@ -394,8 +495,40 @@ def _mark_sent(db: Session, draft: EmailDraft, gmail_id: str, thread_id: str, no
             fu.status = "sent"
             fu.sent_at = now
     add_event(
-        db, app, "email_sent" if draft.kind == "initial" else "followup_sent", f"Sent/accepted by Gmail to {draft.to_email}. {note}".strip()
+        db,
+        app,
+        "email_sent" if draft.kind == "initial" else "followup_sent",
+        f"Accepted by Gmail for {draft.to_email}. {note}".strip(),
+        at=now,
     )
+    if draft.campaign_target_id:
+        from app.services.campaigns import on_draft_sent
+
+        on_draft_sent(db, draft)
+
+
+_mark_sent = mark_sent  # backwards-compatible name
+
+
+def thread_headers(db: Session, draft: EmailDraft) -> tuple[str, str]:
+    """For a follow-up: the Gmail thread and the In-Reply-To / References chain, taken from what was actually sent.
+
+    Campaign follow-ups are written (and approved) before the first email goes out, so threading is filled in at
+    send time. These are headers, not content: the approved content hash does not change.
+    """
+    app = draft.application
+    if not draft.thread_id:
+        draft.thread_id = app.gmail_thread_id
+    prior = db.scalars(
+        select(EmailDraft.rfc822_message_id)
+        .where(EmailDraft.application_id == app.id, EmailDraft.status == "sent", EmailDraft.id != draft.id, EmailDraft.rfc822_message_id != "")
+        .order_by(EmailDraft.sent_at)
+    ).all()
+    chain = [m for m in dict.fromkeys([app.original_message_id, *prior]) if m]
+    if not chain:
+        return draft.in_reply_to, draft.in_reply_to
+    draft.in_reply_to = chain[-1]
+    return chain[-1], " ".join(chain[-10:])
 
 
 def send_draft(
@@ -405,15 +538,30 @@ def send_draft(
     gmail_factory: GmailFactory,
     actor: str = "owner",
     ip: str = "",
+    *,
+    automation: bool = False,
+    confirmed_not_sent: bool = False,
 ) -> SendOutcome:
     """Send (or test-send / create Gmail draft for) one reviewed draft. Requires the hash of the
-    exact content the user approved in the preview."""
+    exact content the user approved in the preview.
+
+    ``automation=True`` is used only by the campaign scheduler: it additionally requires live mode and the content
+    hash the owner approved for that campaign, and it never re-sends after an attempt with an uncertain result
+    unless Gmail's Sent folder can be checked first.
+    """
     draft = db.get(EmailDraft, draft_id)
     if draft is None:
         raise DraftError("Draft not found.")
     profile = get_profile(db)
     if not secrets.compare_digest(content_hash(draft), approved_hash or ""):
         raise DraftError("The draft changed after you reviewed it. Review the preview again before sending.")
+    if automation:
+        if profile.send_mode != "live":
+            raise DraftError("Automated campaign sending only runs in Live mode.")
+        if not draft.approved_content_hash or not secrets.compare_digest(draft.approved_content_hash, approved_hash):
+            raise DraftError("This email has not been approved for automated sending in its current form.")
+        if profile.automation_emergency_stop or not profile.automation_opt_in:
+            raise DraftError("Campaign automation is switched off (emergency stop or not enabled in Settings).")
     chk = check_draft(db, draft, profile)
     if not chk.ok:
         raise DraftError("Cannot send: " + " ".join(chk.blockers))
@@ -426,6 +574,11 @@ def send_draft(
         sender = client.state.email_address
         if mode == "test_self":
             return _send_test(db, draft, client, sender, profile, actor, ip)
+        if draft.status == "unknown" and not client.can_read() and (automation or not confirmed_not_sent):
+            raise DraftError(
+                "The previous attempt may have reached Gmail and ApplyFlow cannot check your Sent folder (no read permission). "
+                "Check Gmail Sent yourself; if the email is not there, tick the confirmation and approve again."
+            )
 
         # Claim the draft atomically: protects against double clicks and concurrent requests.
         claimed = db.execute(
@@ -458,6 +611,7 @@ def send_draft(
 
         if not draft.rfc822_message_id:
             draft.rfc822_message_id = eu.new_message_id(sender)
+        in_reply_to, references = thread_headers(db, draft) if draft.kind == "followup" else ("", "")
         try:
             att = _attachment(draft)
             msg = eu.build_message(
@@ -468,7 +622,8 @@ def send_draft(
                 body_text=draft.body_text,
                 message_id=draft.rfc822_message_id,
                 attachment=att,
-                in_reply_to=draft.in_reply_to,
+                in_reply_to=in_reply_to,
+                references=references,
             )
         except Exception as exc:
             draft.status = "failed"
@@ -507,7 +662,7 @@ def send_draft(
             event.gmail_thread_id = str(result.get("threadId", ""))
             event.api_status_code = 200
             event.api_result = "labels: " + ",".join(result.get("labelIds", []))
-            _mark_sent(db, draft, event.gmail_message_id, event.gmail_thread_id)
+            mark_sent(db, draft, event.gmail_message_id, event.gmail_thread_id)
             audit(db, "send.accepted", "draft", draft.id, actor=actor, ip=ip, gmail_id=event.gmail_message_id)
             db.commit()
             return SendOutcome("sent", "Sent — accepted by Gmail. (This does not guarantee inbox delivery.)", event)
@@ -556,5 +711,37 @@ def _send_test(db: Session, draft: EmailDraft, client: GmailClient, sender: str,
     return SendOutcome("test_sent", f"Test email sent to your own address ({sender}). The recruiter was not emailed.", event)
 
 
+def send_test_copy(db: Session, draft_id: int, gmail_factory: GmailFactory, actor: str = "owner", ip: str = "") -> SendOutcome:
+    """Send a [TEST] copy of a draft to your own connected address, whatever the sending mode. The recipient is never emailed."""
+    draft = db.get(EmailDraft, draft_id)
+    if draft is None:
+        raise DraftError("Draft not found.")
+    if draft.attach_resume and (draft.resume is None or not attachment_file_ok(draft.resume)):
+        raise DraftError("The selected resume file is missing; choose or re-upload a resume first.")
+    try:
+        client = gmail_factory(db)
+    except GmailNotConnected as exc:
+        raise DraftError(str(exc)) from exc
+    with client:
+        return _send_test(db, draft, client, client.state.email_address, get_profile(db), actor, ip)
+
+
 def default_gmail_factory(db: Session) -> GmailClient:
     return GmailClient(db)
+
+
+def recover_stale_sending(db: Session, older_than: timedelta = STALE_SENDING) -> int:
+    """A draft left in 'sending' (process crashed or restarted mid-send) becomes 'unknown'.
+
+    'unknown' means "may or may not have reached Gmail": the next attempt first searches Gmail Sent for its
+    Message-ID, so recovering never creates a duplicate.
+    """
+    cutoff = utcnow() - older_than
+    stale = db.scalars(select(EmailDraft).where(EmailDraft.status == "sending", EmailDraft.updated_at < cutoff)).all()
+    for d in stale:
+        d.status = "unknown"
+        d.last_error = "The send was interrupted (app restart?). ApplyFlow will check Gmail Sent before any new attempt."
+        add_event(db, d.application, "send_interrupted", f"Draft #{d.id}: send interrupted; result unknown until Gmail Sent is checked")
+    if stale:
+        db.commit()
+    return len(stale)

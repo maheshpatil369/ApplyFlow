@@ -1,6 +1,9 @@
-"""In-process APScheduler: daily discovery, follow-up reminders, and Gmail sync.
+"""In-process APScheduler: daily discovery, follow-up reminders, Gmail sync and campaign automation.
 
-None of these jobs sends email. Run a single app worker (or SCHEDULER_ENABLED=false on extra
+Only ``job_campaigns`` can send email, and only for campaigns you approved and explicitly activated, with the global
+automation switch on, the emergency stop off and Live mode selected (see ``app.services.campaigns``). It takes a
+database lease, so even two app processes (e.g. during a rolling deploy) never run it at the same time, and every
+send uses the same atomic claim as a manual approval. Run a single app worker (or SCHEDULER_ENABLED=false on extra
 workers and run ``python -m app.cli scheduler`` in one process).
 """
 
@@ -37,17 +40,41 @@ def job_followups() -> None:
 
 
 def job_gmail_sync() -> None:
-    from app.services.gmail import GmailClient, GmailError, is_connected
+    from app.services.campaigns import acquire_lease, release_lease
+    from app.services.gmail import GmailClient, GmailError, is_connected, needs_reconnect
     from app.services.sync import sync
 
     with SessionLocal() as db:
-        if not is_connected(db):
+        if not is_connected(db) or needs_reconnect(db):
+            return
+        if not acquire_lease(db, "gmail_sync"):
             return
         try:
             with GmailClient(db) as client:
                 sync(db, client)
         except GmailError as exc:
             log.warning("gmail sync failed: %s", exc)
+        finally:
+            release_lease(db, "gmail_sync")
+
+
+def job_campaigns() -> None:
+    from app.services.campaigns import process_due
+    from app.services.drafts import recover_stale_sending
+
+    from app.services.campaigns import anything_due
+
+    with SessionLocal() as db:
+        recovered = recover_stale_sending(db)
+        if recovered:
+            log.warning("recovered %d interrupted send(s); Gmail Sent is checked before any retry", recovered)
+        due = anything_due(db)
+    if due and get_settings().gmail_sync_enabled:
+        job_gmail_sync()  # pick up replies/bounces first so they stop follow-ups before anything is sent
+    with SessionLocal() as db:
+        report = process_due(db)
+        if report.sent or report.errors:
+            log.info("campaigns: sent %d, stopped %d, deferred %d, errors %d", report.sent, report.stopped, report.deferred, len(report.errors))
 
 
 def start() -> BackgroundScheduler | None:
@@ -60,7 +87,9 @@ def start() -> BackgroundScheduler | None:
     sched.add_job(job_discovery, IntervalTrigger(hours=1), id="discovery_catchup")  # only runs sources whose next_run_at passed
     sched.add_job(job_followups, IntervalTrigger(hours=1), id="followups")
     if settings.gmail_sync_enabled:
-        sched.add_job(job_gmail_sync, IntervalTrigger(minutes=30), id="gmail_sync")
+        sched.add_job(job_gmail_sync, IntervalTrigger(minutes=settings.gmail_sync_minutes), id="gmail_sync")
+    # Sync runs first in each cycle so replies stop follow-ups before they are due.
+    sched.add_job(job_campaigns, IntervalTrigger(minutes=settings.campaign_tick_minutes), id="campaigns")
     sched.start()
     _scheduler = sched
     log.info("scheduler started (discovery at %02d:00 %s)", settings.discovery_hour, settings.timezone)

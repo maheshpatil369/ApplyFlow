@@ -16,10 +16,11 @@ from app.models import (
     ApplicationEvent,
     EmailDraft,
     JobPosting,
+    Company,
     JobSource,
     Resume,
 )
-from app.services.analytics import summary
+from app.services.analytics import dashboard, summary
 from app.services.common import get_gmail_state, get_profile, local_day_bounds_utc, local_today, split_list
 from app.services.discovery import leads_today, rescore_all
 from app.services.drafts import live_sent_today
@@ -54,6 +55,7 @@ def overview(request: Request, db: Session = Depends(get_db)) -> Response:
         ("Add at least one job source", bool(active_sources), "/sources"),
         ("Upload a resume", bool(db.scalar(select(Resume.id).limit(1))), "/resumes"),
         ("Connect Gmail", bool(get_gmail_state(db).refresh_token_enc), "/settings#gmail"),
+        ("Research a company or start HR outreach", bool(db.scalar(select(Company.id).limit(1))), "/outreach"),
     ]
     top_jobs = db.scalars(
         select(JobPosting)
@@ -77,6 +79,7 @@ def overview(request: Request, db: Session = Depends(get_db)) -> Response:
             "below_target": today_runs_new < profile.daily_lead_target_min,
             "today_start": start,
             "today_end": end,
+            "dash": dashboard(db),
             "nav": "overview",
         },
     )

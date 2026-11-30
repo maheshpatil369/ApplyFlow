@@ -6,7 +6,7 @@ from datetime import date
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import Response
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.db import get_db
@@ -134,10 +134,16 @@ async def app_followup_status(app_id: int, request: Request, db: Session = Depen
 @router.get("/queue")
 def sending_queue(request: Request, db: Session = Depends(get_db)) -> Response:
     profile = get_profile(db)
+    pending = ("draft", "failed", "unknown", "sending")
     drafts = db.scalars(
-        select(EmailDraft).where(EmailDraft.status.in_(("draft", "failed", "unknown", "sending"))).order_by(EmailDraft.updated_at.desc())
+        select(EmailDraft)
+        .where(EmailDraft.status.in_(pending), EmailDraft.campaign_target_id.is_(None))
+        .order_by(EmailDraft.updated_at.desc())
     ).all()
     rows = [(d, check_draft(db, d, profile)) for d in drafts]
+    campaign_pending = db.scalar(
+        select(func.count(EmailDraft.id)).where(EmailDraft.status.in_(pending), EmailDraft.campaign_target_id.is_not(None))
+    )
     gmail_drafts = db.scalars(
         select(EmailDraft).where(EmailDraft.status == "gmail_draft").order_by(EmailDraft.updated_at.desc()).limit(50)
     ).all()
@@ -145,5 +151,5 @@ def sending_queue(request: Request, db: Session = Depends(get_db)) -> Response:
         request,
         db,
         "applications/queue.html",
-        {"rows": rows, "gmail_drafts": gmail_drafts, "sent_today": live_sent_today(db), "nav": "queue"},
+        {"rows": rows, "gmail_drafts": gmail_drafts, "sent_today": live_sent_today(db), "campaign_pending": campaign_pending or 0, "nav": "queue"},
     )

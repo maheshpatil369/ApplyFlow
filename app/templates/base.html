@@ -5,79 +5,105 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="htmx-config" content='{"includeIndicatorStyles": false, "allowEval": false, "allowScriptTags": false}'>
   <meta name="robots" content="noindex, nofollow">
+  <meta name="color-scheme" content="light dark">
   <title>{% block title %}ApplyFlow{% endblock %} · ApplyFlow</title>
   <link rel="icon" href="/static/img/favicon.svg" type="image/svg+xml">
+  <script src="/static/js/theme-init.js"></script>
   <link rel="stylesheet" href="/static/css/app.css">
-  <link rel="stylesheet" href="/static/css/dark-mode.css">
   <link rel="stylesheet" href="/static/css/info-tooltips.css">
   <script src="/static/js/htmx.min.js" defer></script>
   <script src="/static/js/app.js" defer></script>
 </head>
 <body class="h-full" hx-headers='{"X-CSRF-Token": "{{ csrf }}"}'>
+<a href="#main" class="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-lg focus:bg-surface focus:px-3 focus:py-2 focus:shadow-pop">Skip to content</a>
 {% if user %}
-{% set items = [
-  ("overview", "/", "Overview", "home"),
-  ("jobs", "/jobs", "Job Discovery", "search"),
-  ("applications", "/applications", "Job Applications", "briefcase"),
-  ("contacts", "/contacts", "Contact Import", "users"),
-  ("resumes", "/resumes", "Resume Library", "doc"),
-  ("studio", "/studio", "Email Studio", "pen"),
-  ("queue", "/queue", "Sending Queue", "send"),
-  ("followups", "/followups", "Follow-up Manager", "clock"),
-  ("tracking", "/tracking", "Tracking & History", "inbox"),
-  ("analytics", "/analytics", "Analytics", "chart"),
-  ("sources", "/sources", "Sources", "rss"),
-  ("settings", "/settings", "Settings & Security", "cog"),
+{% set sections = [
+  ("Workspace", [
+    ("overview", "/", "Dashboard", "home"),
+    ("jobs", "/jobs", "Job Discovery", "search"),
+    ("companies", "/companies", "Company Research", "building"),
+    ("outreach", "/outreach", "HR Outreach", "target"),
+  ]),
+  ("Email", [
+    ("studio", "/studio", "Email Studio", "pen"),
+    ("campaigns", "/campaigns", "Campaign Automation", "repeat"),
+    ("tracking", "/tracking", "Email Tracking", "activity"),
+    ("followups", "/followups", "Follow-ups", "clock"),
+  ]),
+  ("Records", [
+    ("applications", "/applications", "Applications", "briefcase"),
+    ("resumes", "/resumes", "Resumes", "doc"),
+    ("sources", "/sources", "Sources", "rss"),
+    ("settings", "/settings", "Settings & Security", "cog"),
+  ]),
+  ("More", [
+    ("contacts", "/contacts", "Contacts & Import", "users"),
+    ("queue", "/queue", "Sending Queue", "send"),
+    ("analytics", "/analytics", "Analytics", "chart"),
+  ]),
 ] %}
-<div id="sidebar-backdrop" class="fixed inset-0 z-30 hidden bg-slate-900/40 lg:hidden"></div>
-<aside id="sidebar" class="fixed inset-y-0 left-0 z-40 flex w-64 -translate-x-full flex-col border-r border-slate-200 bg-white transition-transform lg:translate-x-0" aria-label="Main navigation">
-  <div class="flex h-16 items-center gap-2.5 border-b border-slate-100 px-5">
+<div id="sidebar-backdrop" class="fixed inset-0 z-30 hidden bg-black/50 lg:hidden"></div>
+<aside id="sidebar" class="fixed inset-y-0 left-0 z-40 flex w-64 -translate-x-full flex-col border-r border-slate-200 bg-surface transition-transform lg:translate-x-0" aria-label="Main navigation">
+  <div class="flex h-16 items-center gap-2.5 border-b border-slate-200/70 px-5">
     <img src="/static/img/logo.svg" alt="" class="h-8 w-8">
     <span class="text-lg font-semibold tracking-tight text-slate-900">ApplyFlow</span>
     <button type="button" class="btn-ghost ml-auto p-1.5 lg:hidden" data-toggle-sidebar aria-label="Close menu">{{ icon("x") }}</button>
   </div>
-  <nav class="flex-1 space-y-0.5 overflow-y-auto p-3">
-    {% for key, href, label, ico in items %}
-      <a href="{{ href }}" class="nav-link {% if nav == key %}active{% endif %}" {% if nav == key %}aria-current="page"{% endif %}>{{ icon(ico) }}<span>{{ label }}</span></a>
+  <nav class="flex-1 overflow-y-auto px-3 pb-3">
+    {% for title, items in sections %}
+      <p class="nav-section">{{ title }}</p>
+      <div class="space-y-0.5">
+      {% for key, href, label, ico in items %}
+        <a href="{{ href }}" class="nav-link {% if nav == key %}active{% endif %}" {% if nav == key %}aria-current="page"{% endif %}>{{ icon(ico) }}<span>{{ label }}</span></a>
+      {% endfor %}
+      </div>
     {% endfor %}
   </nav>
-  <div class="border-t border-slate-100 p-3 text-xs text-slate-500">
-    <div class="flex items-center justify-between">
+  <div class="border-t border-slate-200/70 p-3 text-xs text-slate-500">
+    <div class="flex items-center justify-between gap-2">
       <span class="truncate">Signed in as <strong class="text-slate-700">{{ user.username }}</strong></span>
-      <form method="post" action="/logout">{{ "" }}<input type="hidden" name="csrf_token" value="{{ csrf }}"><button class="btn-ghost btn-sm">Log out</button></form>
+      <form method="post" action="/logout"><input type="hidden" name="csrf_token" value="{{ csrf }}"><button class="btn-ghost btn-sm">Log out</button></form>
     </div>
   </div>
 </aside>
 <div class="lg:pl-64">
-  <header class="sticky top-0 z-20 flex h-16 items-center gap-3 border-b border-slate-200 bg-white/90 px-4 backdrop-blur sm:px-6">
+  <header class="sticky top-0 z-20 flex h-16 items-center gap-2 border-b border-slate-200 bg-surface/90 px-4 backdrop-blur sm:gap-3 sm:px-6">
     <button type="button" class="btn-ghost p-2 lg:hidden" data-toggle-sidebar aria-label="Open menu" aria-controls="sidebar" aria-expanded="false">{{ icon("menu") }}</button>
     <div class="min-w-0 flex-1 truncate text-sm text-slate-500">{% block crumbs %}{% endblock %}</div>
-    <button type="button" class="btn-ghost p-2" data-theme-toggle aria-label="Switch to dark mode" title="Switch to dark mode">
-      <span data-theme-icon aria-hidden="true">☾</span><span class="hidden sm:inline" data-theme-label>Dark mode</span>
-    </button>
+    {% if gmail_state and gmail_state.refresh_token_enc and gmail_state.auth_error %}
+      <a href="/settings#gmail" class="badge-red no-underline" title="Google rejected the stored authorization. Reconnect Gmail.">{{ icon("alert", "h-3.5 w-3.5") }}<span class="hidden sm:inline">Reconnect Gmail</span></a>
+    {% endif %}
     {% if profile %}
+      {% if profile.automation_emergency_stop %}
+        <a href="/settings#automation" class="badge-red no-underline" title="Emergency stop is on: no automated emails are sent">{{ icon("stop", "h-3.5 w-3.5") }}<span class="hidden sm:inline">Automation stopped</span></a>
+      {% elif profile.automation_opt_in %}
+        <a href="/campaigns" class="badge-violet hidden no-underline md:inline-flex" title="Campaign automation is enabled for campaigns you activate">{{ icon("repeat", "h-3.5 w-3.5") }}Automation on</a>
+      {% endif %}
       {% if profile.send_mode == "live" %}
-        <a href="/settings#sending" class="badge-green no-underline" title="Approved emails are sent to real recipients">Live sending</a>
+        <a href="/settings#sending" class="badge-green no-underline" title="Approved emails are sent to real recipients">Live<span class="hidden sm:inline">&nbsp;sending</span></a>
       {% elif profile.send_mode == "test_self" %}
-        <a href="/settings#sending" class="badge-amber no-underline" title="Approved emails go only to your own Gmail address">Test mode · to yourself</a>
+        <a href="/settings#sending" class="badge-amber no-underline" title="Approved emails go only to your own Gmail address">Test<span class="hidden sm:inline">&nbsp;mode · to yourself</span></a>
       {% else %}
-        <a href="/settings#sending" class="badge-blue no-underline" title="Approved emails become Gmail drafts; nothing is sent">Draft-only mode</a>
+        <a href="/settings#sending" class="badge-blue no-underline" title="Approved emails become Gmail drafts; nothing is sent">Draft<span class="hidden sm:inline">-only mode</span></a>
       {% endif %}
     {% endif %}
+    <button type="button" class="btn-ghost p-2" data-theme-toggle aria-label="Theme">
+      <span data-theme-icon aria-hidden="true">◐</span><span class="hidden text-xs xl:inline" data-theme-label>System</span>
+    </button>
   </header>
   {% if settings.demo_mode %}
   <div class="border-b border-amber-200 bg-amber-50 px-6 py-2 text-center text-xs font-medium text-amber-900">Demo mode — the data shown is clearly marked example data. Sending is disabled for demo contacts.</div>
   {% endif %}
-  <main class="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+  <main id="main" class="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
     {% include "partials/flashes.html" %}
     {% block content %}{% endblock %}
   </main>
 </div>
 {% else %}
-<button type="button" class="btn-ghost fixed right-4 top-4 z-10 p-2" data-theme-toggle aria-label="Switch to dark mode" title="Switch to dark mode">
-  <span data-theme-icon aria-hidden="true">☾</span><span data-theme-label>Dark mode</span>
+<button type="button" class="btn-ghost fixed right-4 top-4 z-10 p-2" data-theme-toggle aria-label="Theme">
+  <span data-theme-icon aria-hidden="true">◐</span><span class="text-xs" data-theme-label>System</span>
 </button>
-<main class="flex min-h-full items-center justify-center px-4 py-12">
+<main id="main" class="flex min-h-full items-center justify-center px-4 py-12">
   <div class="w-full max-w-md">
     <div class="mb-6 flex items-center justify-center gap-2.5">
       <img src="/static/img/logo.svg" alt="" class="h-10 w-10">

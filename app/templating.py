@@ -106,6 +106,32 @@ STATUS_STYLES = {
     "error": "badge-red",
     "skipped": "badge-slate",
     "running": "badge-blue",
+    # campaigns / targets / companies
+    "active": "badge-green",
+    "paused": "badge-amber",
+    "completed": "badge-slate",
+    "stopped": "badge-red",
+    "pending": "badge-blue",
+    "waiting": "badge-amber",
+    "scheduled": "badge-blue",
+    "replied": "badge-violet",
+    "hard bounced": "badge-red",
+    "soft bounced": "badge-amber",
+    "follow-up due": "badge-amber",
+    "delivered": "badge-green",
+    "drafted": "badge-slate",
+    "test sent": "badge-blue",
+    "Researching": "badge-blue",
+    "Suitable": "badge-green",
+    "Contacted": "badge-blue",
+    "Applied": "badge-green",
+    "Replied": "badge-violet",
+    "Interview": "badge-violet",
+    "Rejected": "badge-red",
+    "No response": "badge-slate",
+    "not_started": "badge-slate",
+    "done": "badge-green",
+    "partial": "badge-amber",
 }
 
 
@@ -120,4 +146,59 @@ def score_class(score: int) -> str:
 env.filters.update(
     localdt=localdt, localdate=localdate, ago=ago, filesize=filesize, nl=or_not_listed, nl2br=nl2br, badge=badge, score_class=score_class
 )
-env.globals.update(qs=qs)
+HELP: dict[str, tuple[str, str]] = {
+    "automation": (
+        "Automated campaign",
+        "After you approve a campaign and activate it, ApplyFlow sends its emails on schedule: the first email at the start time, "
+        "then each follow-up the chosen number of days after the previous one in that thread.\n\n"
+        "It only sends the exact emails you approved, only in Live mode, never more than the daily limits, and the Settings "
+        "emergency stop halts everything at once.\n\n"
+        "A conversation stops automatically when the recipient replies, opts out, hard-bounces, is marked do-not-contact or "
+        "invalid, when the maximum attempts are reached, or if Gmail authorization expires (campaigns pause).",
+    ),
+    "role_matching": (
+        "Role matching",
+        "Each opening is compared with your profile and resumes using fixed rules: skills match 40%, experience 20%, project "
+        "relevance 15%, location/work mode 15%, role 10%.\n\n"
+        "Skills = required skills found in your profile or resumes. Experience = fresher/internship → 100, required years within "
+        "your maximum → 100 − 15 per year, not listed → 70, more than your maximum → 20. A component without data is left out "
+        "rather than guessed. Nothing is invented about you.",
+    ),
+    "resume_selection": (
+        "Resume selection",
+        "Every resume is scored for the position: skills found in the resume (60 points), matching role tags (25) and title "
+        "similarity (15). If the position lists no skills, role tags (65) and title similarity (35) decide.\n\n"
+        "If the best score is below 40, or two resumes are within 6 points, ApplyFlow asks you to choose. You can always change it.",
+    ),
+    "tracking": (
+        "Email statuses",
+        "Drafted: written, not approved. Scheduled: approved in an active campaign, waiting for its time. Sending: being handed to Gmail. "
+        "Sent: Gmail accepted it — this is not proof it reached the inbox. Delivered: shown only with evidence (a reply or "
+        "automatic reply came back). Replied: a person answered in the thread. Hard bounce: permanent failure (address doesn't exist). "
+        "Soft bounce: temporary problem; nothing is stopped. Failed: Gmail refused it. Follow-up due: a follow-up is ready. Cancelled: you stopped it.\n\n"
+        "Opens are not tracked: tracking pixels are unreliable and intrusive.",
+    ),
+    "careers": (
+        "Careers discovery",
+        "ApplyFlow reads the company's own homepage, finds its careers page (a linked Careers/Jobs page, or /careers and /jobs), and "
+        "looks for a job board on Greenhouse, Lever, Ashby or SmartRecruiters. Openings come from those boards' official public APIs, "
+        "or from schema.org job data published on the careers page.\n\n"
+        "robots.txt is respected; nothing behind a login or CAPTCHA is read; LinkedIn/Naukri/Indeed are never scraped. "
+        "If nothing is published, you'll see that — openings are never made up.",
+    ),
+    "daily_limit": (
+        "Daily sending limits",
+        "Gmail limits how many emails an account may send per day (Google publishes the current quotas; personal accounts get "
+        "far fewer than Workspace accounts), and sudden bursts of cold email hurt your reputation and spam scores.\n\n"
+        "ApplyFlow enforces your global daily cap plus a per-campaign limit. When a limit is reached, the rest waits until tomorrow — "
+        "nothing is sent twice, and nothing tries to work around Gmail's limits.",
+    ),
+    "approval": (
+        "Approval",
+        "Approving records a fingerprint (SHA-256) of every email exactly as shown: recipient, subject, body and attachment. "
+        "The scheduler only sends an email whose current content still matches. Editing or regenerating any email removes its "
+        "approval and pauses the campaign until you approve again.",
+    ),
+}
+
+env.globals.update(qs=qs, HELP=HELP)

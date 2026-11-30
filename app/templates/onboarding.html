@@ -7,7 +7,7 @@
   <p class="mt-1 text-sm text-slate-500">Nothing is pre-filled about you. You can change everything later in Settings.</p>
   <ol class="mt-5 grid grid-cols-2 gap-2 sm:grid-cols-4" aria-label="Progress">
     {% for s in steps %}
-    <li class="rounded-lg border px-3 py-2 text-xs font-medium {% if loop.index == step %}border-brand-300 bg-brand-50 text-brand-800{% elif loop.index < step %}border-emerald-200 bg-emerald-50 text-emerald-800{% else %}border-slate-200 bg-white text-slate-500{% endif %}" {% if loop.index == step %}aria-current="step"{% endif %}>
+    <li class="rounded-lg border px-3 py-2 text-xs font-medium {% if loop.index == step %}border-brand-300 bg-brand-50 text-brand-800{% elif loop.index < step %}border-emerald-200 bg-emerald-50 text-emerald-800{% else %}border-slate-200 bg-surface text-slate-500{% endif %}" {% if loop.index == step %}aria-current="step"{% endif %}>
       <span class="block text-[10px] uppercase tracking-wide opacity-70">Step {{ loop.index }}</span>{{ s }}</li>
     {% endfor %}
   </ol>

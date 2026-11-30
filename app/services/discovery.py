@@ -140,6 +140,9 @@ def upsert_job(
 
 
 def _fill_facts(job: JobPosting, raw: RawJob, facts: JobFacts) -> None:
+    department = str((raw.extra or {}).get("department") or "").strip()
+    if department:
+        job.department = department[:200]
     job.work_mode = facts.work_mode
     job.country = facts.country
     job.skills = facts.skills
@@ -198,6 +201,9 @@ def run_source(
     prefs = Preferences.from_profile(profile)
     adapter = get_adapter(source.adapter_type)
     reasons: Counter[str] = Counter()
+    from app.models import Company
+
+    linked_company_id = db.scalar(select(Company.id).where(Company.source_id == source.id))
     factory = http_factory or default_http_factory
     try:
         with factory(source) as http:
@@ -218,6 +224,8 @@ def run_source(
                         except SourceError as exc:
                             log.info("detail fetch failed for %s: %s", raw.job_url, exc)
                 result = upsert_job(db, raw, prefs, source, now)
+                if linked_company_id and result.job is not None and result.job.company_id is None:
+                    result.job.company_id = linked_company_id
                 if result.outcome == "filtered":
                     run.filtered += 1
                     reasons[result.reason] += 1

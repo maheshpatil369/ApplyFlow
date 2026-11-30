@@ -103,6 +103,41 @@ async def settings_sending(request: Request, db: Session = Depends(get_db)) -> R
     return redirect("/settings#sending")
 
 
+@router.post("/settings/automation")
+async def settings_automation(request: Request, db: Session = Depends(get_db)) -> Response:
+    """Global campaign-automation switch and emergency stop. Never switched on implicitly."""
+    form = await request.form()
+    profile = get_profile(db)
+    action = str(form.get("action", ""))
+    actor, ip = request.state.user.username, client_ip(request)
+    if action == "enable":
+        if not form_bool(form, "automation_ack"):
+            flash(request, "Tick the acknowledgement to enable campaign automation.", "error")
+            return redirect("/settings#automation")
+        profile.automation_opt_in = True
+        msg = "Campaign automation enabled. Nothing is sent until you approve and activate a specific campaign."
+    elif action == "disable":
+        profile.automation_opt_in = False
+        from app.models import OutreachCampaign
+        from app.services.campaigns import pause
+
+        for c in db.scalars(select(OutreachCampaign).where(OutreachCampaign.status == "active", OutreachCampaign.automation_enabled.is_(True))).all():
+            pause(db, c, "Paused: campaign automation was turned off in Settings", actor=actor)
+        msg = "Campaign automation disabled; active campaigns were paused."
+    elif action == "emergency_stop":
+        profile.automation_emergency_stop = True
+        msg = "Emergency stop is ON. No automated email will be sent until you release it."
+    elif action == "release_stop":
+        profile.automation_emergency_stop = False
+        msg = "Emergency stop released. Active campaigns continue on their schedule."
+    else:
+        raise HTTPException(400, "Unknown action")
+    audit(db, f"automation.{action}", actor=actor, ip=ip)
+    db.commit()
+    flash(request, msg, "warning" if action == "emergency_stop" else "success")
+    return redirect(str(form.get("back") or "/settings#automation") if str(form.get("back", "")).startswith("/") else "/settings#automation")
+
+
 @router.post("/settings/password")
 async def settings_password(request: Request, db: Session = Depends(get_db)) -> Response:
     form = await request.form()

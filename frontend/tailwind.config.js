@@ -1,5 +1,13 @@
 /** @type {import('tailwindcss').Config} */
+// Colours are CSS variables (defined in input.css) so the light and dark themes are two sets of tokens rather than
+// a pile of overrides: every page, including future ones, gets dark mode automatically. Steps 400–600 of the hue
+// families stay constant (solid buttons, chart marks); neutrals, tints (50–300) and text shades (700–900) flip.
+const v = (name) => `rgb(var(--c-${name}) / <alpha-value>)`;
+const scale = (family, steps) => Object.fromEntries(steps.map((s) => [s, v(`${family}-${s}`)]));
+const ALL = [50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 950];
+
 module.exports = {
+  darkMode: "class",
   content: ["../app/templates/**/*.html", "../app/static/js/app.js", "../app/templating.py"],
   theme: {
     extend: {
@@ -8,12 +16,21 @@ module.exports = {
         mono: ["ui-monospace", "SFMono-Regular", "Menlo", "Consolas", "monospace"],
       },
       colors: {
-        brand: {
-          50: "#eef4ff", 100: "#dbe6fe", 200: "#bfd2fe", 300: "#93b4fd", 400: "#608bfa",
-          500: "#3b66f5", 600: "#2548ea", 700: "#1d37d7", 800: "#1e2fae", 900: "#1e2d89", 950: "#171e54",
-        },
+        surface: v("surface"),
+        canvas: v("canvas"),
+        slate: scale("slate", ALL),
+        brand: scale("brand", ALL),
+        emerald: scale("emerald", ALL),
+        amber: scale("amber", ALL),
+        red: scale("red", ALL),
+        blue: scale("blue", ALL),
+        violet: scale("violet", ALL),
+        chart: { 1: v("chart-1"), 2: v("chart-2"), grid: v("chart-grid") },
       },
-      boxShadow: { card: "0 1px 2px rgba(16,24,40,.04), 0 1px 3px rgba(16,24,40,.06)" },
+      boxShadow: {
+        card: "0 1px 2px rgb(var(--c-shadow) / .05), 0 1px 3px rgb(var(--c-shadow) / .07)",
+        pop: "0 10px 30px rgb(var(--c-shadow) / .18)",
+      },
     },
   },
   plugins: [],

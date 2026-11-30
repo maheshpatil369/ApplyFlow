@@ -2,27 +2,33 @@
 (function () {
   "use strict";
 
-  // Apply the saved theme as soon as this deferred script runs to avoid a
-  // light-theme flash on navigation. The preference is shared across pages.
+  // Theme: "system" (follows the OS, updates live), "light" or "dark". theme-init.js applied it before paint.
   var themeKey = "applyflow-theme";
+  var media = window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
+  var THEMES = ["system", "light", "dark"];
+  var THEME_ICON = { system: "◐", light: "☀", dark: "☾" };
   function savedTheme() {
-    try { return localStorage.getItem(themeKey); } catch (_) { return null; }
+    try { return localStorage.getItem(themeKey) || "system"; } catch (_) { return "system"; }
   }
-  function applyTheme(theme) {
-    var dark = theme === "dark";
+  function applyTheme(choice) {
+    if (THEMES.indexOf(choice) === -1) choice = "system";
+    var dark = choice === "dark" || (choice === "system" && media && media.matches);
     document.documentElement.classList.toggle("dark", dark);
-    document.documentElement.style.colorScheme = dark ? "dark" : "light";
+    document.documentElement.setAttribute("data-theme-choice", choice);
+    var next = THEMES[(THEMES.indexOf(choice) + 1) % THEMES.length];
     document.querySelectorAll("[data-theme-toggle]").forEach(function (button) {
-      var label = dark ? "Switch to light mode" : "Switch to dark mode";
+      var label = "Theme: " + choice.charAt(0).toUpperCase() + choice.slice(1) + " (switch to " + next + ")";
       button.setAttribute("aria-label", label);
       button.setAttribute("title", label);
       var icon = button.querySelector("[data-theme-icon]");
       var text = button.querySelector("[data-theme-label]");
-      if (icon) icon.textContent = dark ? "☀" : "☾";
-      if (text) text.textContent = dark ? "Light mode" : "Dark mode";
+      if (icon) icon.textContent = THEME_ICON[choice];
+      if (text) text.textContent = choice.charAt(0).toUpperCase() + choice.slice(1);
     });
   }
-  applyTheme(savedTheme() === "dark" ? "dark" : "light");
+  if (media && media.addEventListener) {
+    media.addEventListener("change", function () { if (savedTheme() === "system") applyTheme("system"); });
+  }
 
   function onReady(fn) {
     if (document.readyState !== "loading") fn();
@@ -30,9 +36,11 @@
   }
 
   onReady(function () {
+    applyTheme(savedTheme());
     document.querySelectorAll("[data-theme-toggle]").forEach(function (button) {
       button.addEventListener("click", function () {
-        var next = document.documentElement.classList.contains("dark") ? "light" : "dark";
+        var current = savedTheme();
+        var next = THEMES[(THEMES.indexOf(current) + 1) % THEMES.length];
         try { localStorage.setItem(themeKey, next); } catch (_) { /* Theme still works for this page. */ }
         applyTheme(next);
       });
@@ -57,10 +65,53 @@
     if (backdrop) backdrop.addEventListener("click", function () { setOpen(false); });
     document.addEventListener("keydown", function (e) { if (e.key === "Escape") setOpen(false); });
 
-    // Dismissible flash messages
+    // Dismissible flash messages; success messages fade out on their own after a few seconds.
     document.querySelectorAll("[data-dismiss]").forEach(function (b) {
       b.addEventListener("click", function () { b.closest("[data-flash]").remove(); });
     });
+    document.querySelectorAll("[data-flash][data-autohide]").forEach(function (el) {
+      window.setTimeout(function () { if (el.isConnected) el.remove(); }, 7000);
+    });
+
+    // Repeatable rows (e.g. hiring positions): <div data-repeat="positions"> with a <template data-repeat-template>.
+    document.querySelectorAll("[data-repeat]").forEach(function (box) {
+      var tpl = box.querySelector("template[data-repeat-template]");
+      var list = box.querySelector("[data-repeat-list]");
+      var max = parseInt(box.getAttribute("data-repeat-max") || "10", 10);
+      function count() { return list.querySelectorAll("[data-repeat-row]").length; }
+      function refresh() {
+        var n = count();
+        box.querySelectorAll("[data-repeat-add]").forEach(function (b) { b.disabled = n >= max; });
+        list.querySelectorAll("[data-repeat-remove]").forEach(function (b) { b.disabled = n <= 1; });
+      }
+      box.addEventListener("click", function (e) {
+        var add = e.target.closest && e.target.closest("[data-repeat-add]");
+        var remove = e.target.closest && e.target.closest("[data-repeat-remove]");
+        if (add && count() < max) {
+          list.appendChild(tpl.content.cloneNode(true));
+          var inputs = list.querySelectorAll("[data-repeat-row] input");
+          if (inputs.length) inputs[inputs.length - 1].focus();
+          refresh();
+        } else if (remove && count() > 1) {
+          remove.closest("[data-repeat-row]").remove();
+          refresh();
+        }
+      });
+      refresh();
+    });
+
+    // Show/hide dependent fields: <x data-show-when="name=value"> (radio/select name).
+    function syncDependents() {
+      document.querySelectorAll("[data-show-when]").forEach(function (el) {
+        var parts = el.getAttribute("data-show-when").split("=");
+        var field = document.querySelector('[name="' + parts[0] + '"]:checked') || document.querySelector('select[name="' + parts[0] + '"]');
+        var show = field ? parts[1].split("|").indexOf(field.value) !== -1 : true;
+        el.hidden = !show;
+        el.querySelectorAll("input, select, textarea").forEach(function (i) { i.disabled = !show; });
+      });
+    }
+    document.addEventListener("change", syncDependents);
+    syncDependents();
   });
 
   // Confirmation for destructive / irreversible forms: <form data-confirm="...">
@@ -108,8 +159,8 @@
     }
   });
 
-  // Shared, viewport-aware help tooltips. The same enhancement covers full-page
-  // renders and content inserted later by HTMX without changing form behavior.
+  // Contextual help: only elements that templates explicitly mark with data-info-tooltip (the "i" buttons placed
+  // next to advanced features). Hover, keyboard focus and click/tap all open it; Escape closes it.
   onReady(function () {
     var tooltipId = "applyflow-info-tooltip";
     var tooltip = document.createElement("div");
@@ -122,178 +173,6 @@
     var active = null;
     var hideTimer = 0;
     var positionRule = null;
-    var fieldHelp = {
-      q: "Type a name, company, or email to narrow this list. Clear the search to see all records.",
-      filter: "Choose which records to show. This changes the current list, not the saved records.",
-      send_mode: "Choose whether approvals create Gmail drafts, send only to your own address, or send to the listed recipient.",
-      daily_send_cap: "Set the maximum number of live emails ApplyFlow may send in one local day.",
-      recontact_cooldown_days: "Choose how long ApplyFlow waits before allowing another initial email to the same contact.",
-      max_followups_per_application: "Limit how many follow-up emails can be sent for one application.",
-      followup_default_days: "Set the suggested wait before a follow-up becomes due. You still review and approve each message.",
-      include_opt_out_line: "Add an opt-out sentence to generated email messages.",
-      role_tags: "Choose the kinds of roles this resume is suited for. ApplyFlow uses these tags when recommending a resume.",
-      contact_id: "Choose a contact for this application. An unverified contact can have a draft, but cannot be sent to until its public source is recorded.",
-      template_id: "Choose the saved email template to start from. You can review and edit the draft before approval.",
-      source_url: "Enter the public page that shows where this information came from.",
-      published_confirmed: "Confirm that this email address is publicly listed for recruitment at the source URL. This records provenance; it does not send a confirmation email.",
-      provenance_confirmed: "Confirm that the imported contact addresses are publicly listed at their source URLs. Addresses without a source URL remain unverified.",
-      terms_ack: "Confirm that you reviewed the source's terms before adding it. ApplyFlow uses the source according to its published access rules.",
-      resume_id: "Choose a resume to attach to this application email. Review the selected file in the preview before approving.",
-      attach_resume: "Choose whether to include the selected resume as an email attachment.",
-      confirm_reviewed: "Confirm that you reviewed the recipient, message, and attachment. The approval applies only to the previewed version.",
-      live_ack: "Confirm that you understand Live mode sends approved messages to their real recipients.",
-      scope: "Choose which records to remove. Deletion is permanent, so check the selection before continuing.",
-      file: "Choose a file from your device. ApplyFlow checks the file type and size before importing or storing it.",
-      code: "Enter the current one-time code from your authenticator app.",
-      status: "Choose the current status for this application or record.",
-      discovery_hour: "Choose the local hour when the daily job discovery run should begin.",
-      kind: "Choose what type of data the uploaded file contains.",
-      adapter_type: "Choose the job-board or feed format that matches the source you are adding."
-    };
-    var buttonHelp = {
-      "run discovery now": "Check the enabled job sources now and add matching openings to Job Discovery.",
-      "connect gmail": "Start Google's authorization flow so ApplyFlow can use the Gmail permissions shown on the next screen.",
-      "disconnect": "Remove the saved Gmail connection and request token revocation. This does not delete application history.",
-      "sync now": "Check Gmail for replies and delivery problems linked to tracked applications.",
-      "full resync": "Recheck tracked Gmail conversations from the beginning of the supported sync window.",
-      "save": "Save the changes in this form to your ApplyFlow account.",
-      "save profile": "Save your profile details. ApplyFlow uses them to personalize job matching and email drafts.",
-      "save sending settings": "Save the sending limits and approval mode used for future drafts.",
-      "approve & send": "Send this reviewed message to its real recipient through Gmail.",
-      "approve & send test to myself": "Send a test copy only to your connected Gmail address.",
-      "approve & create gmail draft": "Create this reviewed message in Gmail Drafts. It will not be sent by ApplyFlow.",
-      "restore": "Replace the current application data with the selected backup. Confirm the backup before continuing.",
-      "delete permanently": "Permanently remove the selected data from ApplyFlow.",
-      "upload": "Upload the selected file so you can review it before committing the import.",
-      "add source": "Save this job source. ApplyFlow will use it for scheduled discovery when it is enabled.",
-      "add contact": "Save this contact. It can only receive an email after its public source has been recorded.",
-      "create": "Create this record and open it for review.",
-      "cancel": "Leave this form without submitting its changes.",
-      "log out": "End this session on this device.",
-      "sign out all sessions": "Revoke all active ApplyFlow sessions, including this one.",
-      "set up totp": "Start setting up an authenticator app as an additional sign-in check.",
-      "confirm": "Confirm the code or action shown in this form.",
-      "review": "Open the draft preview and check its recipient, contents, and attachments.",
-      "export csv": "Download the visible data as a CSV spreadsheet.",
-      "export xlsx": "Download the visible data as an Excel workbook.",
-      "download backup (.zip)": "Download a backup archive of your application data and resume files.",
-      "delete": "Delete this item from ApplyFlow. Check the confirmation before proceeding."
-    };
-    var sectionHelp = {
-      overview: "See today's matching jobs, application activity, and items that need your attention.",
-      "job discovery": "Review openings collected from the job sources you configured. ApplyFlow shows why a job matched.",
-      "job applications": "Track application status, notes, contact details, and follow-up timing in one place.",
-      "contact import": "Add and manage recruiter contacts or import contact and job data for review.",
-      "resume library": "Store private PDF resumes and review the skills and role tags extracted from each file.",
-      "email studio": "Prepare application messages from templates and review each draft before approval.",
-      "sending queue": "Review email drafts waiting for your approval and see the current sending mode.",
-      "follow-up manager": "Find eligible follow-ups and prepare them as individual drafts for review.",
-      "tracking & history": "Review Gmail sync results, replies, bounces, and recorded email activity.",
-      analytics: "Summarize job discovery and application activity recorded in ApplyFlow.",
-      sources: "Add, pause, and monitor the job boards and feeds used for discovery.",
-      "settings & security": "Manage your profile, job preferences, sending behavior, Gmail connection, and account security.",
-      profile: "Your personal details are used in application drafts and your account profile.",
-      preferences: "Set the roles, locations, skills, and filters ApplyFlow uses to score job openings.",
-      sending: "Choose how approved drafts are handled and set safeguards for live email.",
-      gmail: "Connect or disconnect the Gmail account used for approved sending and optional sync.",
-      security: "Change your password, configure two-step verification, and revoke sessions.",
-      "data & privacy": "Export, back up, restore, or delete data stored by ApplyFlow.",
-      audit: "Review recorded security and data-management events for this account."
-    };
-
-    function cleanText(node) {
-      if (!node) return "";
-      var copy = node.cloneNode(true);
-      copy.querySelectorAll("input, .info-icon, svg, button").forEach(function (n) { n.remove(); });
-      return (copy.textContent || "").replace(/\s+/g, " ").trim();
-    }
-    function labelFor(control) {
-      if (control.id) {
-        var explicit = document.querySelector('label[for="' + CSS.escape(control.id) + '"]');
-        if (explicit) return explicit;
-      }
-      return control.closest("label");
-    }
-    function sectionFor(node) {
-      var section = node.closest("section");
-      if (!section) section = node.closest("form");
-      var heading = section && section.querySelector("h1, h2, h3, legend");
-      return heading ? cleanText(heading).toLowerCase() : "this form";
-    }
-    function fieldDescription(control) {
-      var key = control.name || control.id || "";
-      if (fieldHelp[key]) return fieldHelp[key];
-      var label = cleanText(labelFor(control)) || control.getAttribute("aria-label") || control.placeholder || key.replace(/[_-]+/g, " ") || "this field";
-      var help = control.closest("div") && control.closest("div").querySelector(":scope > .help");
-      var helperText = cleanText(help);
-      var type = (control.type || control.tagName).toLowerCase();
-      if (type === "checkbox" || type === "radio") return "Turn this option on or off: " + label + ". " + (helperText || "ApplyFlow uses your choice when it processes this form.");
-      if (type === "file") return "Choose a file from your device. ApplyFlow checks it before storing or importing it.";
-      if (type === "password") return "Enter the " + label.toLowerCase() + ". Passwords are handled securely by ApplyFlow.";
-      if (control.tagName === "SELECT") return "Choose " + label.toLowerCase() + ". This controls how " + sectionFor(control) + " is handled.";
-      if (helperText) return label + ". " + helperText;
-      if (/search|query|filter/i.test(key + " " + label)) return "Use this field to narrow the displayed " + sectionFor(control) + ". Clear it to show all matching records.";
-      return "Enter " + label.toLowerCase() + ". This value is saved with " + sectionFor(control) + " and helps keep the related record accurate.";
-    }
-    function buttonDescription(control) {
-      var text = (control.getAttribute("aria-label") || control.innerText || control.textContent || "").replace(/\s+/g, " ").trim();
-      var key = text.toLowerCase().replace(/[\s…]+/g, " ").trim();
-      if (buttonHelp[key]) return buttonHelp[key];
-      var title = control.getAttribute("title");
-      if (title) return title;
-      var context = sectionFor(control);
-      if (/save|update/i.test(text)) return "Save your changes to " + context + ".";
-      if (/delete|remove|clear/i.test(text)) return "Remove the selected item or data from " + context + ". Review the confirmation before continuing.";
-      if (/run|sync|refresh|discover/i.test(text)) return "Run this " + context + " action now and refresh the information shown.";
-      if (/add|create|new/i.test(text)) return "Add a new item to " + context + ". Review the form before saving.";
-      if (/export|download/i.test(text)) return "Download a copy of the information shown in " + context + ".";
-      if (/cancel|close|back/i.test(text)) return "Leave this view without submitting the current form.";
-      return text ? "Use this action to " + text.toLowerCase() + " in " + context + "." : "Use this control to continue in " + context + ".";
-    }
-    function linkDescription(link) {
-      var text = (link.innerText || link.textContent || link.getAttribute("aria-label") || "").replace(/\s+/g, " ").trim();
-      var key = text.toLowerCase();
-      if (link.getAttribute("title")) return link.getAttribute("title");
-      if (sectionHelp[key]) return sectionHelp[key];
-      if (link.classList.contains("nav-link")) return "Open the " + text + " area to manage or review that part of ApplyFlow.";
-      if (link.classList.contains("tab")) return "Open the " + text + " option or section.";
-      if (/^(previous|next)$/.test(key)) return "Move to the " + key + " page of these results.";
-      return text ? "Open " + text + " in ApplyFlow." : "Open the linked ApplyFlow view.";
-    }
-    function addIcon(container, message) {
-      if (!container || container.querySelector(":scope > .info-icon")) return;
-      var icon = document.createElement("span");
-      icon.className = "tip info-icon";
-      icon.setAttribute("data-info-tooltip", message);
-      icon.setAttribute("aria-label", message);
-      icon.setAttribute("aria-expanded", "false");
-      icon.setAttribute("role", "button");
-      icon.setAttribute("tabindex", "0");
-      icon.textContent = "i";
-      container.appendChild(icon);
-    }
-    function enhance(root) {
-      var scope = root && root.querySelectorAll ? root : document;
-      scope.querySelectorAll("input:not([type=hidden]), select, textarea").forEach(function (control) {
-        if (control.closest(".info-icon")) return;
-        var label = labelFor(control);
-        var message = fieldDescription(control);
-        if (label) addIcon(label, message);
-        else if (control.parentElement) addIcon(control.parentElement, message);
-      });
-      scope.querySelectorAll("button:not(.info-icon), [role=tab], a.btn, a.btn-primary, a.btn-secondary, a.btn-danger, a.btn-success, a.btn-ghost, a.tab, a.nav-link, a.stat, a[title], details > summary").forEach(function (control) {
-        if (control.classList.contains("info-trigger")) return;
-        var message = control.tagName === "A" ? linkDescription(control) : buttonDescription(control);
-        control.classList.add("info-trigger");
-        control.setAttribute("data-info-tooltip", message);
-      });
-      scope.querySelectorAll("section.card h2, section.card h3, .card-header h2, .card-header h3").forEach(function (heading) {
-        if (heading.querySelector(".info-icon")) return;
-        var title = cleanText(heading);
-        var message = sectionHelp[title.toLowerCase()] || (title ? "This section contains the controls and information for " + title.toLowerCase() + "." : "More information about this section.");
-        addIcon(heading, message);
-      });
-    }
     function placeTooltip(trigger) {
       var message = trigger.getAttribute("data-info-tooltip");
       if (!message) return;
@@ -356,8 +235,6 @@
       hideTimer = window.setTimeout(hideTooltip, 120);
     }
 
-    enhance(document);
-    document.addEventListener("htmx:afterSwap", function (event) { enhance(event.target); });
     document.addEventListener("pointerover", function (event) {
       var trigger = event.target.closest && event.target.closest("[data-info-tooltip]");
       if (trigger) placeTooltip(trigger);
