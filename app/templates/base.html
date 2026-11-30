@@ -8,6 +8,7 @@
   <title>{% block title %}ApplyFlow{% endblock %} · ApplyFlow</title>
   <link rel="icon" href="/static/img/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/static/css/app.css">
+  <link rel="stylesheet" href="/static/css/dark-mode.css">
   <link rel="stylesheet" href="/static/css/info-tooltips.css">
   <script src="/static/js/htmx.min.js" defer></script>
   <script src="/static/js/app.js" defer></script>
@@ -51,6 +52,9 @@
   <header class="sticky top-0 z-20 flex h-16 items-center gap-3 border-b border-slate-200 bg-white/90 px-4 backdrop-blur sm:px-6">
     <button type="button" class="btn-ghost p-2 lg:hidden" data-toggle-sidebar aria-label="Open menu" aria-controls="sidebar" aria-expanded="false">{{ icon("menu") }}</button>
     <div class="min-w-0 flex-1 truncate text-sm text-slate-500">{% block crumbs %}{% endblock %}</div>
+    <button type="button" class="btn-ghost p-2" data-theme-toggle aria-label="Switch to dark mode" title="Switch to dark mode">
+      <span data-theme-icon aria-hidden="true">☾</span><span class="hidden sm:inline" data-theme-label>Dark mode</span>
+    </button>
     {% if profile %}
       {% if profile.send_mode == "live" %}
         <a href="/settings#sending" class="badge-green no-underline" title="Approved emails are sent to real recipients">Live sending</a>
@@ -70,6 +74,9 @@
   </main>
 </div>
 {% else %}
+<button type="button" class="btn-ghost fixed right-4 top-4 z-10 p-2" data-theme-toggle aria-label="Switch to dark mode" title="Switch to dark mode">
+  <span data-theme-icon aria-hidden="true">☾</span><span data-theme-label>Dark mode</span>
+</button>
 <main class="flex min-h-full items-center justify-center px-4 py-12">
   <div class="w-full max-w-md">
     <div class="mb-6 flex items-center justify-center gap-2.5">

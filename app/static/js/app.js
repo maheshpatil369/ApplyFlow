@@ -2,12 +2,42 @@
 (function () {
   "use strict";
 
+  // Apply the saved theme as soon as this deferred script runs to avoid a
+  // light-theme flash on navigation. The preference is shared across pages.
+  var themeKey = "applyflow-theme";
+  function savedTheme() {
+    try { return localStorage.getItem(themeKey); } catch (_) { return null; }
+  }
+  function applyTheme(theme) {
+    var dark = theme === "dark";
+    document.documentElement.classList.toggle("dark", dark);
+    document.documentElement.style.colorScheme = dark ? "dark" : "light";
+    document.querySelectorAll("[data-theme-toggle]").forEach(function (button) {
+      var label = dark ? "Switch to light mode" : "Switch to dark mode";
+      button.setAttribute("aria-label", label);
+      button.setAttribute("title", label);
+      var icon = button.querySelector("[data-theme-icon]");
+      var text = button.querySelector("[data-theme-label]");
+      if (icon) icon.textContent = dark ? "☀" : "☾";
+      if (text) text.textContent = dark ? "Light mode" : "Dark mode";
+    });
+  }
+  applyTheme(savedTheme() === "dark" ? "dark" : "light");
+
   function onReady(fn) {
     if (document.readyState !== "loading") fn();
     else document.addEventListener("DOMContentLoaded", fn);
   }
 
   onReady(function () {
+    document.querySelectorAll("[data-theme-toggle]").forEach(function (button) {
+      button.addEventListener("click", function () {
+        var next = document.documentElement.classList.contains("dark") ? "light" : "dark";
+        try { localStorage.setItem(themeKey, next); } catch (_) { /* Theme still works for this page. */ }
+        applyTheme(next);
+      });
+    });
+
     // Mobile sidebar toggle
     var sidebar = document.getElementById("sidebar");
     var backdrop = document.getElementById("sidebar-backdrop");
