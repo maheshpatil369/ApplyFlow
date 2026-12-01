@@ -2,14 +2,15 @@
 {% block title %}New application record{% endblock %}
 {% block crumbs %}<a href="/applications">Job Applications</a> / New{% endblock %}
 {% block content %}
+{{ sg("companies") }}{{ sg("positions") }}
 <div class="mx-auto max-w-2xl">
   <h1>New application record</h1>
   <p class="mt-1 text-sm text-slate-500">Track an application that isn't in Job Discovery, optionally with an email draft to a verified contact.</p>
   <form method="post" action="/applications/new" class="card card-body mt-5 space-y-4">
     <input type="hidden" name="csrf_token" value="{{ csrf }}">
     <div class="grid gap-4 sm:grid-cols-2">
-      <div><label class="label" for="company">Company *</label><input class="input" id="company" name="company" required></div>
-      <div><label class="label" for="job_title">Job title *</label><input class="input" id="job_title" name="job_title" required></div>
+      <div><label class="label" for="company">Company *</label><input class="input" id="company" name="company" required autocomplete="off" data-suggest="sg-companies"></div>
+      <div><label class="label" for="job_title">Job title *</label><input class="input" id="job_title" name="job_title" required autocomplete="off" data-suggest="sg-positions"></div>
     </div>
     <div><label class="label" for="contact_id">Contact (optional — creates a draft for review)</label>
       <select class="select" id="contact_id" name="contact_id"><option value="">No email</option>

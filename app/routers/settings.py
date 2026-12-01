@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.db import get_db, utcnow
-from app.deps import client_ip, csrf_protect, flash, form_bool, form_int, redirect, render, require_user
+from app.deps import client_ip, csrf_protect, flash, form_bool, form_int, redirect, render, require_user, safe_back
 from app.models import EXPERIENCE_LEVELS, SEND_MODES, WORK_MODES, AppRelease, AuditLog
 from app.routers.overview import apply_profile_form
 from app.security import decrypt, encrypt, hash_password, password_problems, verify_password
@@ -128,8 +128,7 @@ async def settings_resume_check(request: Request, db: Session = Depends(get_db))
         else "Match strictly — you choose when matching is unsure."
     )
     flash(request, f"Resume check: {label}{note}", "success")
-    back = str(form.get("back") or "/settings#resume-check")
-    return redirect(back if back.startswith("/") else "/settings#resume-check")
+    return redirect(safe_back(form.get("back"), "/settings#resume-check"))
 
 
 @router.post("/settings/automation")
@@ -166,9 +165,40 @@ async def settings_automation(request: Request, db: Session = Depends(get_db)) -
     audit(db, f"automation.{action}", actor=actor, ip=ip)
     db.commit()
     flash(request, msg, "warning" if action == "emergency_stop" else "success")
-    return redirect(
-        str(form.get("back") or "/settings#automation") if str(form.get("back", "")).startswith("/") else "/settings#automation"
-    )
+    return redirect(safe_back(form.get("back"), "/settings#automation"))
+
+
+@router.post("/settings/send-mode")
+async def settings_send_mode(request: Request, db: Session = Depends(get_db)) -> Response:
+    """Header toggle: Live ON (real recipients) / OFF (Draft mode: approvals create Gmail drafts, nothing is sent).
+
+    Turning Live ON is confirmed in the browser first and needs a connected Gmail account. Test mode (send to
+    yourself) stays available in Settings -> Sending; the toggle treats it as "Live OFF".
+    """
+    form = await request.form()
+    mode = str(form.get("mode", ""))
+    if mode not in ("live", "draft_only"):
+        raise HTTPException(400, "Invalid mode")
+    back = safe_back(form.get("back"), "/settings#sending")
+    profile = get_profile(db)
+    if mode == profile.send_mode:
+        return redirect(back)
+    if mode == "live" and not is_connected(db):
+        flash(request, "Connect Gmail first (Settings → Gmail) before turning Live mode on.", "error")
+        return redirect(back)
+    old = profile.send_mode
+    profile.send_mode = mode
+    audit(db, "settings.send_mode_toggle", actor=request.state.user.username, ip=client_ip(request), old=old, new=mode)
+    db.commit()
+    if mode == "live":
+        flash(request, "Live mode is ON — approved emails are sent to real recipients.", "warning")
+    else:
+        flash(
+            request,
+            "Live mode is OFF — Draft mode: approving creates Gmail drafts and nothing is sent. Automated campaigns wait.",
+            "success",
+        )
+    return redirect(back)
 
 
 @router.post("/settings/password")

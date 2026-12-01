@@ -3,6 +3,7 @@
 {% block title %}Contact Import{% endblock %}
 {% block crumbs %}Contact Import{% endblock %}
 {% block content %}
+{{ sg("companies") }}{{ sg("contact_titles") }}
 <div class="mb-5 flex flex-wrap items-end justify-between gap-3">
   <div><h1>Contact Import</h1><p class="mt-1 text-sm text-slate-500">Import HR contacts or job leads. Imports never send anything.</p></div>
   <div class="flex gap-2"><a class="btn-secondary btn-sm" href="/export/contacts.csv">Export CSV</a><a class="btn-secondary btn-sm" href="/export/contacts.xlsx">Export XLSX</a></div>
@@ -25,8 +26,8 @@
     <div class="grid gap-3 sm:grid-cols-2">
       <div><label class="label" for="email">Email *</label><input class="input" id="email" name="email" type="email" required></div>
       <div><label class="label" for="name">Name</label><input class="input" id="name" name="name"></div>
-      <div><label class="label" for="company">Company</label><input class="input" id="company" name="company"></div>
-      <div><label class="label" for="title">Title</label><input class="input" id="title" name="title"></div>
+      <div><label class="label" for="company">Company</label><input class="input" id="company" name="company" autocomplete="off" data-suggest="sg-companies"></div>
+      <div><label class="label" for="title">Title</label><input class="input" id="title" name="title" autocomplete="off" data-suggest="sg-contact-titles"></div>
     </div>
     <div><label class="label" for="source_url">Public source URL {{ tip("Where this address is published, e.g. the company careers page.") }}</label><input class="input" id="source_url" name="source_url" type="url" placeholder="https://"></div>
     <label class="flex items-start gap-2 text-sm"><input class="check mt-0.5" type="checkbox" name="published_confirmed" value="1"> <span>I confirm this address is publicly published at the URL above for recruitment contact (not guessed).</span></label>

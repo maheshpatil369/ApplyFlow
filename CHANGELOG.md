@@ -31,7 +31,16 @@ Details, the list of issues found and the Railway upgrade steps: [docs/UPGRADE.m
   commit / code change (v0.1, v0.2 … v0.9, v1.0 …), with the deploy date and time shown smartly ("Today, 4:05 PM ·
   12 minutes ago"), the commit, and the release history. Migration `0004` (`app_releases`).
 
+- **Live/Draft toggle in the header**: a colourful On/Off switch (green *Live ON*, blue *Live OFF · Draft mode*, amber for
+  Test mode). Turning Live ON asks for confirmation and needs a connected Gmail; turning it OFF is immediate and pauses
+  automated sending. Audited.
+- **Typing suggestions** on form fields (max 8 shown, keyboard + mobile friendly, light/dark): hiring positions, company,
+  domain, HR emails, where the address came from, skills, cities, education, keywords, contact titles, and the
+  Tracking/Follow-up filters. Your own data comes first (past positions, discovered job titles, companies, contacts),
+  then common values.
+
 ### Fixed
+- Several `back=` redirects after form posts accepted `//host`-style paths; all now go through one same-site check.
 - Gmail sync stuck forever on a deleted message; full-resync errors not recorded; wrong reply timestamps (timezone);
   Gmail-draft-sent detection with a new Message-ID; replies in a new thread missed; expired authorization not surfaced.
 - Interrupted sends stuck in `sending`; blind re-send after an ambiguous attempt without read access; missing resume

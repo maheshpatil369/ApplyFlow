@@ -90,6 +90,7 @@ def is_htmx(request: Request) -> bool:
 
 
 def render(request: Request, db: Session | None, name: str, ctx: dict[str, Any] | None = None, status_code: int = 200) -> HTMLResponse:
+    from app.services import suggestions
     from app.services.common import get_gmail_state, get_profile
 
     context: dict[str, Any] = {
@@ -103,6 +104,7 @@ def render(request: Request, db: Session | None, name: str, ctx: dict[str, Any] 
     if db is not None and context["user"] is not None:
         context["profile"] = get_profile(db)
         context["gmail_state"] = get_gmail_state(db)
+        context["sg"] = lambda key: suggestions.datalist_html(db, key)  # {{ sg("positions") }} -> hidden suggestion list
     context.update(ctx or {})
     return templates.TemplateResponse(request, name, context, status_code=status_code)
 
@@ -111,6 +113,14 @@ def redirect(url: str, request: Request | None = None) -> Response:
     if request is not None and is_htmx(request):
         return Response(status_code=204, headers={"HX-Redirect": url})
     return RedirectResponse(url, status_code=303)
+
+
+def safe_back(value: Any, default: str) -> str:
+    """A same-site path from a form's ``back`` field; anything else (absolute URLs, ``//host``, backslashes) -> default."""
+    v = str(value or "").strip()
+    if v.startswith("/") and not v.startswith("//") and "\\" not in v and "\n" not in v and "\r" not in v:
+        return v
+    return default
 
 
 def form_bool(form: Any, key: str) -> bool:

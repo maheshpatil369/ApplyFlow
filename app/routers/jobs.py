@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.db import SessionLocal, get_db, utcnow
-from app.deps import client_ip, csrf_protect, flash, form_int, is_htmx, redirect, render, require_user
+from app.deps import client_ip, csrf_protect, flash, form_int, is_htmx, redirect, render, require_user, safe_back
 from app.models import JOB_STATUSES, Application, JobPosting, JobSource
 from app.services.common import add_event, audit, get_profile, local_today
 from app.services.discovery import leads_today, run_all, upsert_job
@@ -183,7 +183,7 @@ async def job_status(job_id: int, request: Request, db: Session = Depends(get_db
     if is_htmx(request) and form.get("row"):
         return render(request, db, "jobs/_row.html", {"job": job})
     flash(request, f"Marked as {status}.", "success")
-    return redirect(str(form.get("back") or f"/jobs/{job.id}"))
+    return redirect(safe_back(form.get("back"), f"/jobs/{job.id}"))
 
 
 @router.get("/jobs/{job_id}/open")

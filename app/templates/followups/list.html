@@ -28,12 +28,13 @@
           {% endif %}
 {% endmacro %}
 {% block content %}
+{{ sg("companies") }}{{ sg("positions") }}
 <div class="page-head"><div><h1>Follow-ups</h1>
   <p class="page-sub">{{ {"pending": "Follow-up drafts waiting for your review and individual approval.", "scheduled": "Approved follow-ups in active campaigns; they are sent on schedule unless the recipient replies first.", "overdue": "Follow-ups whose date has passed but that have not been sent.", "sent": "Follow-ups accepted by Gmail."}[tab] }} {% if tab == "scheduled" %}{{ help("automation") }}{% endif %}</p></div></div>
 {% include "followups/_tabs.html" %}
 <form method="get" class="mb-4 flex flex-wrap items-end gap-3"><input type="hidden" name="tab" value="{{ tab }}">
-  <div><label class="label" for="company">Company</label><input class="input" id="company" name="company" value="{{ q.get('company', '') }}"></div>
-  <div><label class="label" for="position">Position</label><input class="input" id="position" name="position" value="{{ q.get('position', '') }}"></div>
+  <div><label class="label" for="company">Company</label><input class="input" id="company" name="company" value="{{ q.get('company', '') }}" autocomplete="off" data-suggest="sg-companies"></div>
+  <div><label class="label" for="position">Position</label><input class="input" id="position" name="position" value="{{ q.get('position', '') }}" autocomplete="off" data-suggest="sg-positions"></div>
   <button class="btn-secondary">Filter</button><a href="/followups?tab={{ tab }}" class="text-sm">Reset</a></form>
 {% if rows %}
 <div class="card table-wrap">

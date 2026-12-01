@@ -11,6 +11,7 @@
   <script src="/static/js/theme-init.js"></script>
   <link rel="stylesheet" href="/static/css/app.css">
   <link rel="stylesheet" href="/static/css/info-tooltips.css">
+  <link rel="stylesheet" href="/static/css/suggest.css">
   <script src="/static/js/htmx.min.js" defer></script>
   <script src="/static/js/app.js" defer></script>
 </head>
@@ -79,13 +80,22 @@
       {% elif profile.automation_opt_in %}
         <a href="/campaigns" class="badge-violet hidden no-underline md:inline-flex" title="Campaign automation is enabled for campaigns you activate">{{ icon("repeat", "h-3.5 w-3.5") }}Automation on</a>
       {% endif %}
-      {% if profile.send_mode == "live" %}
-        <a href="/settings#sending" class="badge-green no-underline" title="Approved emails are sent to real recipients"><span class="sm:hidden">Live</span><span class="hidden sm:inline">Live sending</span></a>
-      {% elif profile.send_mode == "test_self" %}
-        <a href="/settings#sending" class="badge-amber no-underline" title="Approved emails go only to your own Gmail address"><span class="sm:hidden">Test</span><span class="hidden sm:inline">Test mode · to yourself</span></a>
-      {% else %}
-        <a href="/settings#sending" class="badge-blue no-underline" title="Approved emails become Gmail drafts; nothing is sent"><span class="sm:hidden">Draft</span><span class="hidden sm:inline">Draft-only mode</span></a>
-      {% endif %}
+      {% set is_live = profile.send_mode == "live" %}
+      {% set back = request.url.path ~ ("?" ~ request.url.query if request.url.query else "") %}
+      <form method="post" action="/settings/send-mode" class="shrink-0"
+            {% if not is_live %}data-confirm="Turn LIVE mode ON?&#10;&#10;Emails you approve will be sent to real recipients from your Gmail.{% if profile.automation_opt_in %} Activated campaigns will also start sending on schedule.{% endif %}"{% endif %}>
+        <input type="hidden" name="csrf_token" value="{{ csrf }}">
+        <input type="hidden" name="back" value="{{ back }}">
+        <button type="submit" name="mode" value="{{ 'draft_only' if is_live else 'live' }}" role="switch" aria-checked="{{ 'true' if is_live else 'false' }}"
+                aria-label="Live mode"
+                title="{% if is_live %}Live mode is ON: approved emails go to real recipients. Click to switch OFF (Draft mode).{% elif profile.send_mode == 'test_self' %}Test mode: approved emails go only to your own Gmail. Click to turn Live ON.{% else %}Live mode is OFF (Draft mode): approving creates Gmail drafts; nothing is sent. Click to turn Live ON.{% endif %}"
+                class="mode-toggle inline-flex items-center gap-2 rounded-full py-1 pl-1 pr-3 text-xs font-bold shadow-sm ring-1 ring-inset transition-colors {% if is_live %}bg-emerald-600 text-white ring-emerald-700/40 hover:bg-emerald-500{% elif profile.send_mode == 'test_self' %}bg-amber-400 text-black ring-amber-600/40 hover:bg-amber-300{% else %}bg-brand-600 text-white ring-brand-700/40 hover:bg-brand-500{% endif %}">
+          <span class="relative inline-flex h-6 w-11 shrink-0 items-center rounded-full bg-white/30" aria-hidden="true">
+            <span class="inline-block h-5 w-5 rounded-full bg-white shadow transition-transform {{ 'translate-x-[1.375rem]' if is_live else 'translate-x-0.5' }}"></span>
+          </span>
+          <span class="whitespace-nowrap">{% if is_live %}Live ON{% else %}Live OFF{% endif %}<span class="hidden font-medium opacity-90 sm:inline"> · {% if profile.send_mode == 'test_self' %}Test mode{% elif is_live %}real recipients{% else %}Draft mode{% endif %}</span></span>
+        </button>
+      </form>
     {% endif %}
     <button type="button" class="btn-ghost p-2" data-theme-toggle aria-label="Theme">
       <span data-theme-icon aria-hidden="true">◐</span><span class="hidden text-xs xl:inline" data-theme-label>System</span>

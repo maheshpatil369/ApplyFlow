@@ -10,7 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db import get_db, utcnow
-from app.deps import client_ip, csrf_protect, flash, form_bool, form_int, redirect, render, require_user
+from app.deps import client_ip, csrf_protect, flash, form_bool, form_int, redirect, render, require_user, safe_back
 from app.models import CAMPAIGN_STATUSES, CampaignPosition, CampaignTarget, EmailDraft, OutreachCampaign
 from app.security import rate_limiter
 from app.services import campaigns as cs
@@ -358,9 +358,7 @@ def campaign_action(cid: int, action: str, request: Request, db: Session = Depen
 async def target_action(tid: int, action: str, request: Request, db: Session = Depends(get_db)) -> Response:
     t = _target(db, tid)
     form = await request.form()
-    back = str(form.get("back") or f"/campaigns/{t.campaign_id}")
-    if not back.startswith("/"):
-        back = f"/campaigns/{t.campaign_id}"
+    back = safe_back(form.get("back"), f"/campaigns/{t.campaign_id}")
     if action == "pause" and t.status in ("pending", "active"):
         t.status = "paused"
         t.stop_reason = "Paused by you"

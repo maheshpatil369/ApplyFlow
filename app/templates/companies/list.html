@@ -3,6 +3,7 @@
 {% block title %}Company Research{% endblock %}
 {% block crumbs %}Company Research{% endblock %}
 {% block content %}
+{{ sg("companies") }}{{ sg("domains") }}
 <div class="page-head">
   <div><h1>Company Research</h1>
     <p class="page-sub">Enter a company website to read its official pages, find its careers page and published openings, and see how each role matches your profile. {{ help("careers") }}</p></div>
@@ -11,8 +12,8 @@
 
 <form method="post" action="/companies" class="card card-body mb-6 grid gap-4 md:grid-cols-[1fr_1fr_auto]" data-once>
   <input type="hidden" name="csrf_token" value="{{ csrf }}">
-  <div><label class="label" for="c-domain">Company website or domain</label><input class="input" id="c-domain" name="domain" placeholder="abctech.com" autocomplete="off" inputmode="url"></div>
-  <div><label class="label" for="c-name">Company name <span class="normal-case text-slate-400">(optional)</span></label><input class="input" id="c-name" name="name" placeholder="ABC Technologies" autocomplete="off"></div>
+  <div><label class="label" for="c-domain">Company website or domain</label><input class="input" id="c-domain" name="domain" placeholder="abctech.com" autocomplete="off" inputmode="url" autocomplete="off" data-suggest="sg-domains"></div>
+  <div><label class="label" for="c-name">Company name <span class="normal-case text-slate-400">(optional)</span></label><input class="input" id="c-name" name="name" placeholder="ABC Technologies" autocomplete="off" autocomplete="off" data-suggest="sg-companies"></div>
   <div class="flex items-end"><button class="btn-primary w-full" data-busy="Researching… this can take ~20 s">{{ icon("search", "h-4 w-4") }} Research</button></div>
   <div class="flex flex-wrap gap-x-6 gap-y-2 text-sm md:col-span-3">
     <label class="flex items-center gap-2"><input class="check" type="checkbox" name="research_now" value="1" checked> Read the official website now</label>
@@ -21,7 +22,7 @@
 </form>
 
 <form method="get" class="mb-4 flex flex-wrap items-end gap-3">
-  <div><label class="label" for="q">Search</label><input class="input" id="q" name="q" value="{{ q }}" placeholder="Name or domain"></div>
+  <div><label class="label" for="q">Search</label><input class="input" id="q" name="q" value="{{ q }}" placeholder="Name or domain" autocomplete="off" data-suggest="sg-companies"></div>
   <div><label class="label" for="status">Status</label><select class="select" id="status" name="status"><option value="">Any</option>{% for s in statuses %}<option {% if status == s %}selected{% endif %}>{{ s }}</option>{% endfor %}</select></div>
   <button class="btn-secondary">Filter</button>{% if q or status %}<a href="/companies" class="text-sm">Reset</a>{% endif %}
 </form>

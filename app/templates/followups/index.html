@@ -3,6 +3,7 @@
 {% block title %}Follow-ups{% endblock %}
 {% block crumbs %}Follow-ups{% endblock %}
 {% block content %}
+{{ sg("companies") }}{{ sg("positions") }}{{ sg("emails") }}
 <div class="page-head"><div><h1>Follow-ups</h1>
   <p class="page-sub">Individually approved follow-ups: select sent applications, create drafts, then review and approve each one (max interval 7 days). Follow-ups inside an activated campaign are sent on its schedule — see “Scheduled”. Nothing is ever sent after a reply.</p></div></div>
 {% include "followups/_tabs.html" %}
@@ -15,9 +16,9 @@
     <div><label class="label" for="sent_ago">Sent exactly X days ago</label><input class="input" id="sent_ago" type="number" min="0" max="90" name="sent_ago" value="{{ q.get('sent_ago', '') }}"></div>
     <div><label class="label" for="from">Sent from</label><input class="input" id="from" type="date" name="from" value="{{ q.get('from', '') }}" min="{{ min_date }}" max="{{ max_date }}"></div>
     <div><label class="label" for="to">Sent to</label><input class="input" id="to" type="date" name="to" value="{{ q.get('to', '') }}" min="{{ min_date }}" max="{{ max_date }}"></div>
-    <div><label class="label" for="company">Company</label><input class="input" id="company" name="company" value="{{ q.get('company', '') }}"></div>
-    <div><label class="label" for="title">Job title</label><input class="input" id="title" name="title" value="{{ q.get('title', '') }}"></div>
-    <div><label class="label" for="recipient">Recipient</label><input class="input" id="recipient" name="recipient" value="{{ q.get('recipient', '') }}"></div>
+    <div><label class="label" for="company">Company</label><input class="input" id="company" name="company" value="{{ q.get('company', '') }}" autocomplete="off" data-suggest="sg-companies"></div>
+    <div><label class="label" for="title">Job title</label><input class="input" id="title" name="title" value="{{ q.get('title', '') }}" autocomplete="off" data-suggest="sg-positions"></div>
+    <div><label class="label" for="recipient">Recipient</label><input class="input" id="recipient" name="recipient" value="{{ q.get('recipient', '') }}" autocomplete="off" data-suggest="sg-emails"></div>
     <div><label class="label" for="resume">Resume</label><select class="select" id="resume" name="resume"><option value="">Any</option>{% for r in resumes %}<option value="{{ r.id }}" {% if q.get('resume') == r.id|string %}selected{% endif %}>{{ r.label }}</option>{% endfor %}</select></div>
     <div><label class="label" for="fstatus">Follow-up status</label><select class="select" id="fstatus" name="fstatus"><option value="">Any</option>{% for s in ["none", "due", "drafted", "sent", "no_followup", "replied", "closed"] %}<option value="{{ s }}" {% if q.get('fstatus') == s %}selected{% endif %}>{{ s.replace('_', ' ') }}</option>{% endfor %}</select></div>
     <div><label class="label" for="status">Email status</label><select class="select" id="status" name="status"><option value="">Any</option>{% for s in ["Sent", "Follow-up Due", "Follow-up Sent", "Reply Received", "Bounce Detected", "Closed"] %}<option {% if q.get('status') == s %}selected{% endif %}>{{ s }}</option>{% endfor %}</select></div>

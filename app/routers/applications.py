@@ -10,7 +10,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.deps import csrf_protect, flash, form_int, redirect, render, require_user
+from app.deps import csrf_protect, flash, form_int, redirect, render, require_user, safe_back
 from app.models import EMAIL_STATUSES, Application, Contact, EmailDraft, EmailSendEvent, EmailTemplate, InboundMessage
 from app.services.common import add_event, get_profile
 from app.services.drafts import DraftError, check_draft, create_draft, default_template, live_sent_today
@@ -128,7 +128,7 @@ async def app_followup_status(app_id: int, request: Request, db: Session = Depen
         return redirect(f"/applications/{app.id}")
     db.commit()
     flash(request, "Follow-up status updated.", "success")
-    return redirect(str(form.get("back") or f"/applications/{app.id}"))
+    return redirect(safe_back(form.get("back"), f"/applications/{app.id}"))
 
 
 @router.get("/queue")

@@ -1,0 +1,51 @@
+/* Typing suggestions popup (see app.js). Colours come from the theme tokens in app.css, so dark mode just works. */
+.suggest-popup {
+  position: fixed;
+  z-index: 100001;
+  max-height: 17rem;
+  overflow-y: auto;
+  margin: 0;
+  padding: .25rem;
+  list-style: none;
+  border: 1px solid rgb(var(--c-slate-300));
+  border-radius: .65rem;
+  background: rgb(var(--c-surface));
+  box-shadow: 0 12px 32px rgb(var(--c-shadow) / .2);
+  font-size: .875rem;
+  line-height: 1.3;
+}
+
+/* app.js updates this same-origin rule through CSSOM (no inline styles under the CSP). */
+.suggest-popup.suggest-position {
+  top: 8px;
+  left: 8px;
+  width: 240px;
+}
+
+.suggest-popup[hidden] {
+  display: none;
+}
+
+.suggest-popup li {
+  cursor: pointer;
+  padding: .45rem .65rem;
+  border-radius: .45rem;
+  color: rgb(var(--c-slate-600));
+  overflow-wrap: anywhere;
+}
+
+.suggest-popup li strong {
+  color: rgb(var(--c-slate-900));
+  font-weight: 700;
+}
+
+.suggest-popup li:hover,
+.suggest-popup li[aria-selected="true"] {
+  background: rgb(var(--c-brand-50));
+  color: rgb(var(--c-brand-700));
+}
+
+.suggest-popup li[aria-selected="true"] strong,
+.suggest-popup li:hover strong {
+  color: inherit;
+}

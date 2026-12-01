@@ -3,6 +3,7 @@
 {% block title %}Settings & Security{% endblock %}
 {% block crumbs %}Settings &amp; Security{% endblock %}
 {% block content %}
+{{ sg("education") }}{{ sg("positions") }}{{ sg("locations") }}{{ sg("skills") }}{{ sg("include_keywords") }}{{ sg("exclude_keywords") }}
 <h1>Settings &amp; Security</h1>
 <nav class="tabs mt-4" aria-label="Settings sections">
   {% for id, label in [("profile", "Profile"), ("preferences", "Job preferences"), ("sending", "Sending"), ("resume-check", "Resume check"), ("automation", "Campaign automation"), ("gmail", "Gmail"), ("security", "Security"), ("data", "Data & privacy"), ("audit", "Audit log"), ("version", "Version")] %}

@@ -11,7 +11,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.deps import csrf_protect, flash, form_int, redirect, render, require_user
+from app.deps import csrf_protect, flash, form_int, redirect, render, require_user, safe_back
 from app.models import Application, Contact, EmailTemplate, Resume
 from app.services.common import get_profile, local_date_of, local_today
 from app.services.followups import FollowUpError, create_followup_drafts, eligibility, validate_interval
@@ -92,14 +92,13 @@ async def followup_reschedule(app_id: int, request: Request, db: Session = Depen
         app.next_followup_on = date.fromisoformat(v) if v else None
     except ValueError:
         flash(request, "Enter a valid date.", "error")
-        return redirect(str(form.get("back") or "/followups"))
+        return redirect(safe_back(form.get("back"), "/followups"))
     from app.services.common import add_event
 
     add_event(db, app, "followup_rescheduled", f"Follow-up reminder set to {v or 'none'}")
     db.commit()
     flash(request, "Follow-up date saved.", "success")
-    back = str(form.get("back") or "/followups")
-    return redirect(back if back.startswith("/") else "/followups")
+    return redirect(safe_back(form.get("back"), "/followups"))
 
 
 @router.get("/followups")

@@ -117,5 +117,15 @@ without the PDF it promises.
 The bottom of **Settings** shows the website version (v0.1, v0.2, …), which goes up automatically each time a new
 version is deployed, with when it went live and the commit it came from. Open *Release history* for earlier versions.
 
-## 16. Theme
+## 16. Live / Draft switch
+The switch in the top bar is **Live OFF · Draft mode** (blue) or **Live ON** (green). Draft mode: approving creates a
+Gmail draft and nothing is sent, and automated campaigns wait. Turning Live ON asks you to confirm and needs Gmail
+connected. Amber means Test mode (emails go only to you); set it in Settings → Sending. Turning Live OFF is instant.
+
+## 17. Typing suggestions
+Click into a field such as *Hiring positions*, *Company*, *HR email*, *Skills* or *Preferred cities* and start typing:
+up to 8 matches appear (your own data first, then common values). Use ↑/↓ and Enter (or Tab), or tap a suggestion; Esc
+closes the list. Fields that take several values (skills, cities, emails) complete the word you are typing.
+
+## 18. Theme
 The ◐ button in the top bar cycles **System → Light → Dark**; *System* follows your device setting.

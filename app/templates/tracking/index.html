@@ -3,6 +3,7 @@
 {% block title %}Email Tracking{% endblock %}
 {% block crumbs %}Email Tracking{% endblock %}
 {% block content %}
+{{ sg("companies") }}{{ sg("emails") }}{{ sg("positions") }}
 <div class="page-head">
   <div><h1>Email Tracking {{ help("tracking") }}</h1>
     <p class="page-sub">Every email, its recipient, position, attachment and conversation. “Sent” means accepted by Gmail; “Delivered” is shown only when a reply or auto-reply proves it. Open tracking is not used — it is unreliable and intrusive.</p></div>
@@ -31,9 +32,9 @@
 </div>
 <form method="get" class="card card-body mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
   <input type="hidden" name="tab" value="emails">
-  <div><label class="label" for="f-company">Company</label><input class="input" id="f-company" name="company" value="{{ f.company }}"></div>
-  <div><label class="label" for="f-email">HR email</label><input class="input" id="f-email" name="email" value="{{ f.email }}"></div>
-  <div><label class="label" for="f-position">Position</label><input class="input" id="f-position" name="position" value="{{ f.position }}"></div>
+  <div><label class="label" for="f-company">Company</label><input class="input" id="f-company" name="company" value="{{ f.company }}" autocomplete="off" data-suggest="sg-companies"></div>
+  <div><label class="label" for="f-email">HR email</label><input class="input" id="f-email" name="email" value="{{ f.email }}" autocomplete="off" data-suggest="sg-emails"></div>
+  <div><label class="label" for="f-position">Position</label><input class="input" id="f-position" name="position" value="{{ f.position }}" autocomplete="off" data-suggest="sg-positions"></div>
   <div><label class="label" for="f-status">Status</label><select class="select" id="f-status" name="status"><option value="">Any</option>{% for st in statuses %}<option {% if f.status == st %}selected{% endif %}>{{ st }}</option>{% endfor %}</select></div>
   <div><label class="label" for="f-from">From</label><input class="input" type="date" id="f-from" name="from" value="{{ f['from'] }}"></div>
   <div><label class="label" for="f-to">To</label><input class="input" type="date" id="f-to" name="to" value="{{ f.to }}"></div>

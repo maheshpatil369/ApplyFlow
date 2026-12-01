@@ -267,4 +267,165 @@
     window.addEventListener("resize", function () { if (active) placeTooltip(active); });
     window.addEventListener("scroll", function () { if (active) placeTooltip(active); }, true);
   });
+
+  // Typing suggestions: <input data-suggest="sg-positions"> reads its options from <datalist id="sg-positions">.
+  // Add data-suggest-multi="comma" (or "space") for fields holding several values; the word at the cursor is completed.
+  // At most 8 matches are shown. Arrow keys move, Enter/Tab accept, Esc closes. Works for dynamically added inputs.
+  onReady(function () {
+    var MAX = 8;
+    var popup = document.createElement("ul");
+    popup.id = "applyflow-suggest";
+    popup.className = "suggest-popup suggest-position";
+    popup.setAttribute("role", "listbox");
+    popup.hidden = true;
+    document.body.appendChild(popup);
+
+    var field = null, items = [], index = -1, token = null, positionRule = null;
+
+    function sepFor(mode) { return mode === "space" ? /[\s,;]/ : /[,;\n]/; }
+    function poolFor(el) {
+      var list = document.getElementById(el.getAttribute("data-suggest"));
+      return list ? Array.prototype.map.call(list.options, function (o) { return o.value; }) : [];
+    }
+    function tokenAt(el) {
+      var mode = el.getAttribute("data-suggest-multi");
+      var value = el.value;
+      if (!mode) return { start: 0, end: value.length, query: value.trim(), others: [] };
+      var caret = el.selectionStart == null ? value.length : el.selectionStart;
+      var sep = sepFor(mode), start = caret, end = caret;
+      while (start > 0 && !sep.test(value.charAt(start - 1))) start--;
+      while (end < value.length && !sep.test(value.charAt(end))) end++;
+      var lead = value.slice(start, end).match(/^\s*/)[0].length;
+      var others = value.slice(0, start).concat(" , ", value.slice(end)).split(mode === "space" ? /[\s,;]+/ : /[,;\n]+/)
+        .map(function (x) { return x.trim().toLowerCase(); }).filter(Boolean);
+      return { start: Math.min(start + lead, end), end: end, query: value.slice(start + lead, caret).trim(), others: others };
+    }
+    function escapeRegExp(t) { return t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); }
+    function rank(item, q) {
+      var low = item.toLowerCase();
+      if (low === q) return -1;
+      if (low.indexOf(q) === 0) return 1;
+      if (new RegExp("(^|[\\s/\\-.(@_])" + escapeRegExp(q)).test(low)) return 2;
+      return low.indexOf(q) > 0 ? 3 : -1;
+    }
+    function findRule() {
+      if (positionRule) return positionRule;
+      Array.prototype.some.call(document.styleSheets, function (sheet) {
+        if (!sheet.href || sheet.href.indexOf("suggest.css") === -1) return false;
+        try {
+          for (var i = 0; i < sheet.cssRules.length; i++) {
+            if (sheet.cssRules[i].selectorText === ".suggest-popup.suggest-position") { positionRule = sheet.cssRules[i]; return true; }
+          }
+        } catch (_) { return false; }
+        return false;
+      });
+      return positionRule;
+    }
+    function place() {
+      if (!field) return;
+      var r = field.getBoundingClientRect();
+      var width = Math.min(Math.max(r.width, 240), window.innerWidth - 16);
+      var left = Math.max(8, Math.min(r.left, window.innerWidth - width - 8));
+      var top = r.bottom + 4;
+      var h = popup.offsetHeight;
+      if (top + h > window.innerHeight - 8 && r.top - h - 4 > 8) top = r.top - h - 4;
+      var rule = findRule(), target = rule ? rule.style : popup.style;
+      target.left = Math.round(left) + "px";
+      target.top = Math.round(top) + "px";
+      target.width = Math.round(width) + "px";
+    }
+    function close() {
+      popup.hidden = true;
+      if (field) { field.setAttribute("aria-expanded", "false"); field.removeAttribute("aria-activedescendant"); }
+      index = -1;
+    }
+    function setActive(i) {
+      index = i;
+      Array.prototype.forEach.call(popup.children, function (li, n) {
+        li.setAttribute("aria-selected", n === i ? "true" : "false");
+        if (n === i) { field.setAttribute("aria-activedescendant", li.id); li.scrollIntoView({ block: "nearest" }); }
+      });
+    }
+    function show(el, force) {
+      var tok = tokenAt(el), q = tok.query.toLowerCase();
+      if (!q && !force) return close();
+      var ranked = [];
+      poolFor(el).forEach(function (item, n) {
+        var r = q ? rank(item, q) : 1;
+        if (r > 0 && tok.others.indexOf(item.toLowerCase()) === -1) ranked.push({ item: item, r: r, n: n });
+      });
+      ranked.sort(function (a, b) { return a.r - b.r || a.n - b.n; });
+      items = ranked.slice(0, MAX).map(function (x) { return x.item; });
+      if (!items.length) return close();
+      field = el; token = tok;
+      el.setAttribute("role", "combobox");
+      el.setAttribute("aria-autocomplete", "list");
+      el.setAttribute("aria-controls", popup.id);
+      el.setAttribute("autocomplete", "off");
+      popup.textContent = "";
+      items.forEach(function (item, n) {
+        var li = document.createElement("li");
+        li.id = "suggest-opt-" + n;
+        li.setAttribute("role", "option");
+        li.setAttribute("aria-selected", "false");
+        li.setAttribute("data-i", String(n));
+        var at = q ? item.toLowerCase().indexOf(q) : -1;
+        if (at >= 0) {
+          li.appendChild(document.createTextNode(item.slice(0, at)));
+          var strong = document.createElement("strong");
+          strong.textContent = item.slice(at, at + q.length);
+          li.appendChild(strong);
+          li.appendChild(document.createTextNode(item.slice(at + q.length)));
+        } else li.textContent = item;
+        popup.appendChild(li);
+      });
+      popup.hidden = false;
+      el.setAttribute("aria-expanded", "true");
+      index = -1;
+      place();
+    }
+    function choose(i) {
+      if (!field || i < 0 || i >= items.length) return;
+      var el = field, value = el.value, text = items[i], multi = el.getAttribute("data-suggest-multi");
+      var rest = value.slice(token.end);
+      var suffix = multi && !/^[,;\n]/.test(rest) ? ", " : "";
+      el.value = value.slice(0, token.start) + text + suffix + rest.replace(/^[ \t]+(?=[,;])/, "");
+      var caret = token.start + text.length + suffix.length;
+      try { el.setSelectionRange(caret, caret); } catch (_) { /* not supported for some input types */ }
+      close();
+      el.dispatchEvent(new Event("change", { bubbles: true }));
+      el.focus();
+    }
+
+    document.addEventListener("input", function (e) {
+      if (e.target.matches && e.target.matches("[data-suggest]")) show(e.target, false);
+    });
+    document.addEventListener("keydown", function (e) {
+      var t = e.target;
+      if (!(t.matches && t.matches("[data-suggest]"))) return;
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        if (popup.hidden || field !== t) { show(t, true); if (!popup.hidden) setActive(0); }
+        else setActive((index + 1) % items.length);
+      } else if (e.key === "ArrowUp" && !popup.hidden) {
+        e.preventDefault();
+        setActive((index - 1 + items.length) % items.length);
+      } else if ((e.key === "Enter" || e.key === "Tab") && !popup.hidden && index >= 0) {
+        e.preventDefault();
+        choose(index);
+      } else if (e.key === "Escape" && !popup.hidden) {
+        e.stopPropagation();
+        close();
+      }
+    }, true);
+    document.addEventListener("focusout", function (e) {
+      if (e.target === field) window.setTimeout(function () { if (document.activeElement !== field) close(); }, 150);
+    });
+    popup.addEventListener("pointerdown", function (e) {
+      var li = e.target.closest && e.target.closest("li");
+      if (li) { e.preventDefault(); choose(parseInt(li.getAttribute("data-i"), 10)); }
+    });
+    window.addEventListener("resize", function () { if (!popup.hidden) place(); });
+    window.addEventListener("scroll", function (e) { if (!popup.hidden && e.target !== popup) place(); }, true);
+  });
 })();
