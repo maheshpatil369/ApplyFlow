@@ -20,6 +20,17 @@ Details, the list of issues found and the Railway upgrade steps: [docs/UPGRADE.m
 - Dashboard cards and weekly charts from stored records; 12-section navigation; contextual help on advanced features.
 - Migration `0002` (additive). Settings: `GMAIL_SYNC_MINUTES`, `CAMPAIGN_TICK_MINUTES`.
 
+### Added (follow-up)
+- Resume PDFs are also stored in the database (migration `0003`, backfilled from disk), so a redeploy without a
+  persistent volume can no longer lose them; **Replace PDF** re-uploads a resume in place (campaign links kept);
+  missing PDFs are flagged on the Resumes page.
+- **Settings → Resume check**: *Approve all* (always use the best-matching resume, never ask) or *Match strictly*
+  (ask when unsure, the default).
+
+- **Settings → Version** (bottom of the page): the website version goes up by 0.1 with every new deployment /
+  commit / code change (v0.1, v0.2 … v0.9, v1.0 …), with the deploy date and time shown smartly ("Today, 4:05 PM ·
+  12 minutes ago"), the commit, and the release history. Migration `0004` (`app_releases`).
+
 ### Fixed
 - Gmail sync stuck forever on a deleted message; full-resync errors not recorded; wrong reply timestamps (timezone);
   Gmail-draft-sent detection with a new Message-ID; replies in a new thread missed; expired authorization not surfaced.

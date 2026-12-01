@@ -32,7 +32,7 @@ from app.models import (
 from app.services import email_utils as eu
 from app.services.common import add_event, audit, get_gmail_state, get_profile, local_date_of, local_day_bounds_utc, local_today
 from app.services.gmail import SCOPE_COMPOSE, GmailClient, GmailError, GmailNotConnected
-from app.services.resumes import ResumeError, all_resumes, read_resume_bytes, recommend_resume, resume_path, resume_skills
+from app.services.resumes import all_resumes, read_resume_bytes, recommend_resume, resume_skills
 from app.services.templating_engine import DEFAULT_TEMPLATES, OPT_OUT_LINE, build_values, render
 
 MAX_SEND_ATTEMPTS = 3
@@ -115,6 +115,30 @@ def _job_skills(app: Application) -> tuple[list[str], str]:
 _AUTO = object()
 
 
+def auto_approve_resumes(profile: UserProfile) -> bool:
+    """Settings → Resume check: "approve_all" uses the best-matching resume without asking, even when unsure."""
+    return getattr(profile, "resume_check_mode", "strict") == "approve_all"
+
+
+def auto_resolve_resume_choices(db: Session) -> int:
+    """Apply "approve all" to existing unsent drafts and campaign positions: keep the suggested resume, stop asking."""
+    from app.models import CampaignPosition
+
+    n = 0
+    for d in db.scalars(
+        select(EmailDraft).where(EmailDraft.resume_choice_required.is_(True), EmailDraft.status.in_(("draft", "failed")))
+    ).all():
+        rid = d.resume_id or (d.resume_recommendation or {}).get("recommended_id")
+        if rid and db.get(Resume, rid) is not None:
+            d.resume_id, d.attach_resume, d.resume_choice_required = rid, True, False
+            n += 1
+    for pos in db.scalars(select(CampaignPosition).where(CampaignPosition.resume_choice_required.is_(True))).all():
+        rid = pos.resume_id or (pos.resume_recommendation or {}).get("recommended_id")
+        if rid and db.get(Resume, rid) is not None:
+            pos.resume_id, pos.resume_choice_required = rid, False
+    return n
+
+
 @dataclass
 class RenderedDraft:
     subject: str
@@ -168,6 +192,8 @@ def render_draft_content(
     if profile.include_opt_out_line and attach:
         body = body + "\n\n" + OPT_OUT_LINE
     requires = rec.requires_choice if resume_choice_required is None else resume_choice_required
+    if auto_approve_resumes(profile) and chosen_id is not None:
+        requires = False  # Settings → Resume check = "Approve all": use the best match without asking
     return RenderedDraft(
         subject=result.subject,
         body=body,
@@ -333,7 +359,7 @@ def check_draft(db: Session, draft: EmailDraft, profile: UserProfile | None = No
     chk.blockers.extend(lint.errors)
     chk.warnings.extend(lint.warnings)
 
-    if draft.resume_choice_required:
+    if draft.resume_choice_required and not (auto_approve_resumes(profile) and draft.resume_id):
         chk.blockers.append("Resume match confidence is low or ambiguous — choose a resume (or 'no attachment') explicitly.")
     if draft.attach_resume:
         resume = draft.resume
@@ -348,8 +374,8 @@ def check_draft(db: Session, draft: EmailDraft, profile: UserProfile | None = No
                 chk.warnings.append(f"Resume '{resume.label}' is archived (inactive). Check it is still the version you want.")
             if not attachment_file_ok(resume):
                 chk.blockers.append(
-                    f"The resume file for '{resume.label}' is missing from storage. Re-upload it on the Resumes page "
-                    "(on a hosted server, keep APPLYFLOW_DATA_DIR on a persistent volume)."
+                    f"The PDF for '{resume.label}' is missing from storage. Open Resumes → '{resume.label}' → Replace PDF "
+                    "(or pick another resume); campaigns stay linked."
                 )
 
     campaign = draft.campaign_target.campaign if draft.campaign_target is not None else None
@@ -426,11 +452,10 @@ class SendOutcome:
 
 
 def attachment_file_ok(resume: Resume) -> bool:
-    """The stored PDF exists inside the private resume directory (checksum is verified again when reading)."""
-    try:
-        return resume_path(resume).is_file()
-    except ResumeError:
-        return False
+    """The stored PDF can be attached: on disk or in the database copy (checksum is verified again when reading)."""
+    from app.services.resumes import resume_available
+
+    return resume_available(resume)
 
 
 def _attachment(draft: EmailDraft) -> tuple[str, bytes] | None:
@@ -719,7 +744,8 @@ def send_test_copy(db: Session, draft_id: int, gmail_factory: GmailFactory, acto
     if draft is None:
         raise DraftError("Draft not found.")
     if draft.attach_resume and (draft.resume is None or not attachment_file_ok(draft.resume)):
-        raise DraftError("The selected resume file is missing; choose or re-upload a resume first.")
+        label = draft.resume.label if draft.resume is not None else "the selected resume"
+        raise DraftError(f"The PDF for '{label}' is missing. Open Resumes → '{label}' → Replace PDF, or choose another resume.")
     try:
         client = gmail_factory(db)
     except GmailNotConnected as exc:

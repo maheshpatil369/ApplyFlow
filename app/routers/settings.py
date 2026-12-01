@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from app.config import get_settings
 from app.db import get_db, utcnow
 from app.deps import client_ip, csrf_protect, flash, form_bool, form_int, redirect, render, require_user
-from app.models import EXPERIENCE_LEVELS, SEND_MODES, WORK_MODES, AuditLog
+from app.models import EXPERIENCE_LEVELS, SEND_MODES, WORK_MODES, AppRelease, AuditLog
 from app.routers.overview import apply_profile_form
 from app.security import decrypt, encrypt, hash_password, password_problems, verify_password
 from app.services.backup import BackupError, create_backup, restore_backup, wipe
@@ -19,6 +19,7 @@ from app.services.common import audit, get_gmail_state, get_profile
 from app.services.discovery import rescore_all
 from app.services.exporter import dataset, to_csv, to_xlsx
 from app.services.gmail import SCOPE_COMPOSE, SCOPE_READONLY, SCOPE_SEND, is_connected
+from app.services.release import version_label
 from app.services.skills import ROLE_PATTERNS
 
 router = APIRouter(dependencies=[Depends(require_user), Depends(csrf_protect)])
@@ -50,6 +51,8 @@ def settings_page(request: Request, db: Session = Depends(get_db)) -> Response:
             "audits": audits,
             "totp_pending": pending,
             "totp_uri": totp_uri,
+            "releases": db.scalars(select(AppRelease).order_by(AppRelease.number.desc()).limit(10)).all(),
+            "version_label": version_label,
             "nav": "settings",
         },
     )
@@ -101,6 +104,32 @@ async def settings_sending(request: Request, db: Session = Depends(get_db)) -> R
     db.commit()
     flash(request, f"Sending settings saved (mode: {mode.replace('_', ' ')}).", "success")
     return redirect("/settings#sending")
+
+
+@router.post("/settings/resume-check")
+async def settings_resume_check(request: Request, db: Session = Depends(get_db)) -> Response:
+    form = await request.form()
+    mode = str(form.get("resume_check_mode", "strict"))
+    if mode not in ("strict", "approve_all"):
+        raise HTTPException(400, "Invalid resume check mode")
+    profile = get_profile(db)
+    profile.resume_check_mode = mode
+    note = ""
+    if mode == "approve_all":
+        from app.services.drafts import auto_resolve_resume_choices
+
+        n = auto_resolve_resume_choices(db)
+        note = f" {n} waiting email(s) now use their best-matching resume." if n else ""
+    audit(db, "settings.resume_check", actor=request.state.user.username, ip=client_ip(request), mode=mode)
+    db.commit()
+    label = (
+        "Approve all — the best-matching resume is used automatically."
+        if mode == "approve_all"
+        else "Match strictly — you choose when matching is unsure."
+    )
+    flash(request, f"Resume check: {label}{note}", "success")
+    back = str(form.get("back") or "/settings#resume-check")
+    return redirect(back if back.startswith("/") else "/settings#resume-check")
 
 
 @router.post("/settings/automation")

@@ -17,7 +17,7 @@ from app.services import gmail
 from app.services.common import get_gmail_state, get_profile
 from app.services.gmail import GmailError
 from app.services.sync import received_at, sync
-from tests.conftest import FakeGmail, connect_gmail, default_template, fixture_json, make_app, make_contact, setup_profile
+from tests.conftest import FakeGmail, connect_gmail, decode_raw, default_template, fixture_json, make_app, make_contact, setup_profile
 
 
 @pytest.fixture
@@ -187,8 +187,26 @@ def test_missing_resume_file_blocks_sending(db) -> None:  # type: ignore[no-unty
     d = ds.create_draft(db, a, c, default_template(db))
     db.commit()
     assert d.resume_id == r.id and ds.check_draft(db, d).ok
+    # the disk copy disappears (e.g. redeploy without a volume): the database copy is used and the file restored
     resume_path(r).unlink()
-    assert any("missing from storage" in b for b in ds.check_draft(db, d).blockers)
+    assert ds.check_draft(db, d).ok
+    fake = FakeGmail(db)
+    ds.send_draft(db, d.id, ds.content_hash(d), lambda _db: fake)
+    import hashlib
+
+    att = list(decode_raw(fake.sent[0]["raw"]).iter_attachments())
+    assert hashlib.sha256(att[0].get_content()).hexdigest() == r.sha256 and resume_path(r).is_file()
+    # only when both copies are gone is sending blocked, with instructions
+    d2 = ds.create_draft(
+        db,
+        make_app(db, make_contact(db, "x@other.example.org"), title="Python Backend Developer"),
+        db.get(type(c), c.id + 1),
+        default_template(db),
+    )
+    resume_path(r).unlink()
+    r.file_data = None
+    db.commit()
+    assert any("Replace PDF" in b for b in ds.check_draft(db, d2).blockers)
 
 
 def test_emergency_stop_does_not_block_manual_approval(db, sent_app) -> None:  # type: ignore[no-untyped-def]

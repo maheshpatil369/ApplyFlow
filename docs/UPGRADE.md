@@ -43,6 +43,22 @@ per-thread controls, emergency stop, automatic stopping) · Email Tracking (evid
 timeline) · Follow-ups (pending / scheduled / overdue / sent views, reschedule, pause, stop) · Dashboard with 8 cards and
 charts from stored records · 12-section navigation · token-based light/dark/system theme · responsive mobile layouts.
 
+## 3a. Follow-up fix: "The selected resume file is missing"
+On Railway without a volume, every redeploy deleted the uploaded PDFs while their database rows stayed, so emails
+could not be sent. Migration `0003` adds `resumes.file_data` (the PDF is now also kept in PostgreSQL) and
+`user_profile.resume_check_mode`. At upgrade it copies every PDF still on disk into the database.
+**PDFs that were already lost cannot be recovered**: open **Resumes**, each one marked *PDF missing* → **Replace PDF**
+(the resume keeps its id, so campaigns and drafts stay linked). From then on, redeploys can't lose them.
+**Settings → Resume check → Approve all** stops ApplyFlow from asking you to choose a resume when matching is unsure.
+
+## 3b. Website version in Settings
+Migration `0004` adds `app_releases`. On each start the app compares its build identity with the last release and,
+if new, records the next number — shown at the bottom of **Settings** as **v0.1, v0.2, …** with the deploy time.
+On Railway the identity is `RAILWAY_DEPLOYMENT_ID` (new for every deploy/redeploy; restarts keep it), and
+`RAILWAY_GIT_COMMIT_SHA` / `RAILWAY_GIT_COMMIT_MESSAGE` provide the commit when you deploy from GitHub. Elsewhere it uses
+`APPLYFLOW_BUILD_ID` (if you set it), the git commit, or a fingerprint of the code. Your first deploy after this
+upgrade becomes **v0.1**.
+
 ## 3. Database migration `0002`
 New tables: `companies`, `outreach_campaigns`, `campaign_positions`, `campaign_targets`, `scheduler_leases`.
 New columns: `job_postings.company_id, department` · `contacts.company_id` · `applications.company_id` ·
@@ -80,12 +96,12 @@ createdb applyflow_rehearsal && pg_restore --no-owner --dbname applyflow_rehears
 DATABASE_URL=postgresql+psycopg://localhost/applyflow_rehearsal APPLYFLOW_DATA_DIR=$(mktemp -d) .venv/bin/python -m app.cli init-db
 
 # 4) Check locally, then deploy (Railway builds the Dockerfile from the pushed branch)
-make check                      # lint + types + 254 tests + build (no network, no production DB)
+make check                      # lint + types + 270 tests + build (no network, no production DB)
 git push origin main            # or: railway up
 
 # 5) Verify on the server (migrations ran on start because AUTO_MIGRATE=true)
 railway logs                    # look for "Application startup complete" and no migration errors
-railway ssh -- python -m alembic current        # expect: 0002 (head)
+railway ssh -- python -m alembic current        # expect: 0004 (head)
 railway ssh -- python -m app.cli check-config   # expect: OK
 curl -fsS https://<your-domain>/healthz         # {"status":"ok"}
 ```
@@ -105,7 +121,7 @@ Keep **one** replica and one uvicorn worker (the Dockerfile already uses `--work
 brief overlap during a deploy safe, but don't scale the service horizontally.
 
 ## 6. Test results (this upgrade)
-* `pytest`: **254 passed** (172 existing + 82 new: outreach & campaigns 30, company research/SSRF/matching 31, Gmail
+* `pytest`: **270 passed** (172 existing + 98 new, incl. 6 for resume storage / resume check mode, 10 for the version feature; outreach & campaigns 30, company research/SSRF/matching 31, Gmail
   fixes 11, web flows 10). No network: Gmail, websites and ATS APIs are mocked; no real email is sent.
 * `ruff check .` clean · `ruff format --check .` clean · `mypy app` clean · `make build` OK.
 * Migration `0002`: SQLite (copy of your local DB + fresh) and PostgreSQL 18 — data preserved, schema = models, downgrade OK.

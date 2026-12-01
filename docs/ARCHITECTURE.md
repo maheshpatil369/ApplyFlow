@@ -37,7 +37,7 @@ tests/               pytest suite with saved fixtures (no network)
 | `JobPosting` | normalised job, score + reasons, provenance, recruitment email + its source URL | **unique canonical_url**, indexed dedup_key/status/score |
 | `Contact` | recruiter contact with provenance, verified/DNC/bounced/invalid flags | unique email |
 | `ImportBatch` | CSV/XLSX/PDF import with mapping and results | — |
-| `Resume` / `ResumeSkill` | stored PDF (UUID filename, SHA-256), extracted text; parsed skills/projects/experience | unique stored filename; unique (resume, category, value) |
+| `Resume` / `ResumeSkill` | stored PDF (UUID filename, SHA-256, plus a database copy `file_data` used when the disk copy is gone), extracted text; parsed skills/projects/experience | unique stored filename; unique (resume, category, value) |
 | `Application` / `ApplicationEvent` | one application + full timeline | — |
 | `EmailTemplate` | editable templates | unique name |
 | `EmailDraft` / `EmailDraftRevision` | the exact email to approve; history of edits | **unique idempotency_key**; stable RFC 822 Message-ID |

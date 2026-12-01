@@ -172,10 +172,11 @@ class ApprovalIssues:
 
 
 def approval_issues(db: Session, campaign: OutreachCampaign) -> ApprovalIssues:
-    from app.services.drafts import attachment_file_ok
+    from app.services.drafts import attachment_file_ok, auto_approve_resumes
     from app.services.email_utils import lint_email
 
     issues = ApprovalIssues()
+    approve_all = auto_approve_resumes(get_profile(db))
     if campaign.status in TERMINAL:
         issues.blockers.append(f"This campaign is {campaign.status}.")
     pending = [d for t in campaign.targets if t.status not in TERMINAL for d in live_drafts(t) if d.status in PENDING_DRAFT]
@@ -183,10 +184,14 @@ def approval_issues(db: Session, campaign: OutreachCampaign) -> ApprovalIssues:
         issues.blockers.append("There are no unsent emails to approve.")
     for d in pending:
         label = f"{d.application.job_title} → {d.to_email} (email {d.sequence})"
-        if d.resume_choice_required:
+        if d.resume_choice_required and not (approve_all and d.resume_id):
             issues.blockers.append(f"{label}: choose the resume to attach (match confidence is low or ambiguous).")
-        if d.attach_resume and (d.resume is None or not attachment_file_ok(d.resume)):
-            issues.blockers.append(f"{label}: the selected resume file is missing.")
+        if d.attach_resume and d.resume is None:
+            issues.blockers.append(f"{label}: no resume selected.")
+        elif d.attach_resume and d.resume is not None and not attachment_file_ok(d.resume):
+            missing = f"{label}: the PDF for '{d.resume.label}' is missing — Resumes → Replace PDF."
+            # "Approve all" lets you approve now; the email still won't be sent until the PDF is back.
+            (issues.warnings if approve_all else issues.blockers).append(missing)
         lint = lint_email(d.subject, d.body_text, d.kind)
         issues.blockers.extend(f"{label}: {e}" for e in lint.errors)
         c = d.contact

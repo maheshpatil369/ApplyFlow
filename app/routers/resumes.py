@@ -20,6 +20,8 @@ from app.services.resumes import (
     parse_resume_text,
     read_resume_bytes,
     recommend_resume,
+    replace_resume_file,
+    resume_available,
     store_resume,
 )
 from app.services.skills import ROLE_PATTERNS
@@ -30,7 +32,20 @@ router = APIRouter(dependencies=[Depends(require_user), Depends(csrf_protect)])
 
 @router.get("/resumes")
 def resume_list(request: Request, db: Session = Depends(get_db)) -> Response:
-    return render(request, db, "resumes/list.html", {"resumes": all_resumes(db), "roles": list(ROLE_PATTERNS), "nav": "resumes"})
+    resumes = all_resumes(db)
+    available = {r.id: resume_available(r) for r in resumes}
+    return render(
+        request,
+        db,
+        "resumes/list.html",
+        {
+            "resumes": resumes,
+            "available": available,
+            "missing": [r for r in resumes if not available[r.id]],
+            "roles": list(ROLE_PATTERNS),
+            "nav": "resumes",
+        },
+    )
 
 
 @router.post("/resumes")
@@ -75,7 +90,12 @@ def resume_detail(rid: int, request: Request, db: Session = Depends(get_db)) -> 
     groups: dict[str, list] = {"skill": [], "project": [], "experience": []}
     for p in r.parsed:
         groups.setdefault(p.category, []).append(p)
-    return render(request, db, "resumes/detail.html", {"r": r, "groups": groups, "roles": list(ROLE_PATTERNS), "nav": "resumes"})
+    return render(
+        request,
+        db,
+        "resumes/detail.html",
+        {"r": r, "groups": groups, "roles": list(ROLE_PATTERNS), "available": resume_available(r), "nav": "resumes"},
+    )
 
 
 @router.post("/resumes/{rid}")
@@ -88,6 +108,26 @@ async def resume_update(rid: int, request: Request, db: Session = Depends(get_db
     r.is_active = form_bool(form, "is_active")
     db.commit()
     flash(request, "Resume updated.", "success")
+    return redirect(f"/resumes/{r.id}")
+
+
+@router.post("/resumes/{rid}/replace")
+async def resume_replace(rid: int, request: Request, file: UploadFile, db: Session = Depends(get_db)) -> Response:
+    """Upload a new PDF for this resume (e.g. its file was lost). Its id, tags and campaign links are kept."""
+    r = _resume(db, rid)
+    try:
+        data = await read_upload_limited(file, get_settings().max_resume_mb * 1024 * 1024)
+        replace_resume_file(db, r, data, file.filename or r.original_filename)
+    except UploadTooLarge:
+        flash(request, f"Resume exceeds {get_settings().max_resume_mb} MB.", "error")
+        return redirect(f"/resumes/{r.id}")
+    except ResumeError as exc:
+        db.rollback()
+        flash(request, str(exc), "error")
+        return redirect(f"/resumes/{r.id}")
+    audit(db, "resume.replaced", "resume", r.id, size=r.size_bytes)
+    db.commit()
+    flash(request, f"PDF for '{r.label}' replaced. Emails that use this resume will attach the new file.", "success")
     return redirect(f"/resumes/{r.id}")
 
 

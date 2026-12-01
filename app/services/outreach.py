@@ -34,7 +34,7 @@ from app.services import email_utils as eu
 from app.services import normalize as nz
 from app.services.common import add_event, audit, get_profile, local_to_utc
 from app.services.company_research import company_jobs, find_or_create_company, normalize_domain
-from app.services.drafts import DraftError, create_draft, ensure_default_templates, render_draft_content
+from app.services.drafts import DraftError, auto_approve_resumes, create_draft, ensure_default_templates, render_draft_content
 from app.services.matching import find_job_for_title, match_job
 from app.services.resumes import all_resumes, resume_skills
 from app.services.skills import count_skills, extract_skills
@@ -360,7 +360,7 @@ def build_campaign(db: Session, data: OutreachInput, actor: str = "owner") -> tu
             sort_order=order,
             job_id=job.id if job is not None else None,
             resume_id=rec.get("recommended_id"),
-            resume_choice_required=bool(rec.get("requires_choice")),
+            resume_choice_required=bool(rec.get("requires_choice")) and not (auto_approve_resumes(profile) and rec.get("recommended_id")),
             resume_recommendation=rec,
             match=m.as_dict(),
         )

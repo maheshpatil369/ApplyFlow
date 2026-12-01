@@ -45,6 +45,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         from app.cli import migrate
 
         migrate()
+    from app.services.release import record_release_safely
+
+    record_release_safely()  # version shown in Settings goes up once per new deployment / commit
     scheduler.start()
     try:
         yield

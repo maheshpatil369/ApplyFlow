@@ -1,15 +1,23 @@
 {% extends "base.html" %}
+{% from "macros.html" import icon, help %}
 {% block title %}{{ r.label }}{% endblock %}
 {% block crumbs %}<a href="/resumes">Resume Library</a> / {{ r.label }}{% endblock %}
 {% block content %}
 <div class="mb-5 flex flex-wrap items-start justify-between gap-3">
   <div><h1>{{ r.label }}</h1><p class="mt-1 text-sm text-slate-500">{{ r.original_filename }} · {{ r.size_bytes | filesize }} · uploaded {{ r.created_at | localdate }} · SHA-256 <code class="text-xs">{{ r.sha256[:12] }}…</code></p></div>
   <div class="flex gap-2">
-    <a class="btn-secondary" href="/resumes/{{ r.id }}/download">Download</a>
+    {% if available %}<a class="btn-secondary" href="/resumes/{{ r.id }}/download">Download</a>{% endif %}
     <form method="post" action="/resumes/{{ r.id }}/reparse"><input type="hidden" name="csrf_token" value="{{ csrf }}"><button class="btn-secondary">Re-parse</button></form>
     <form method="post" action="/resumes/{{ r.id }}/delete" data-confirm="Delete this resume and its file permanently?"><input type="hidden" name="csrf_token" value="{{ csrf }}"><button class="btn-danger">Delete</button></form>
   </div>
 </div>
+{% if not available %}<div class="alert-error mb-5">{{ icon("alert", "h-5 w-5 shrink-0") }}<div><strong>The PDF file for this resume is missing.</strong> Emails that attach it cannot be sent until you upload it again below. Its skills, tags and campaign links are kept.</div></div>{% endif %}
+<form method="post" action="/resumes/{{ r.id }}/replace" enctype="multipart/form-data" class="card card-body mb-6 flex flex-wrap items-end gap-3" data-once>
+  <input type="hidden" name="csrf_token" value="{{ csrf }}">
+  <div class="min-w-0 flex-1"><label class="label" for="replace-file">Replace PDF {{ help("resume_selection") }}</label><input class="input" id="replace-file" type="file" name="file" accept="application/pdf,.pdf" required></div>
+  <button class="{{ 'btn-primary' if not available else 'btn-secondary' }}" data-busy="Uploading…">{{ icon("upload", "h-4 w-4") }} {{ "Upload missing PDF" if not available else "Replace PDF" }}</button>
+  <p class="help w-full">Keeps this resume's id, label and tags, so drafts and campaigns that use it attach the new file. Skills are re-parsed from the new PDF.</p>
+</form>
 <div class="grid gap-6 lg:grid-cols-3">
   <form method="post" action="/resumes/{{ r.id }}" class="card card-body space-y-4">
     <input type="hidden" name="csrf_token" value="{{ csrf }}">

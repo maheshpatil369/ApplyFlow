@@ -106,5 +106,16 @@ position, status, dates, resume and campaign. Click an email for its timeline (a
 scheduled, reply, campaign stopped…). “Delivered” is only shown when a reply or auto-reply proves it; opens are not tracked.
 The other tabs keep the inbound classification (with manual correction), the send log and the approval audit.
 
-## 14. Theme
+## 14. Resume check & missing PDFs
+**Settings → Resume check**: *Approve all resumes* always attaches the best-matching resume for each position and never
+stops to ask; *Match strictly* (default) asks you to choose when the best match is weak or two resumes score close. You
+can change any position's resume on the campaign page in both modes. If a resume shows **PDF missing** (its file was
+lost on the server), open it and use **Replace PDF** — everything that uses it stays linked. An email is never sent
+without the PDF it promises.
+
+## 15. Version
+The bottom of **Settings** shows the website version (v0.1, v0.2, …), which goes up automatically each time a new
+version is deployed, with when it went live and the commit it came from. Open *Release history* for earlier versions.
+
+## 16. Theme
 The ◐ button in the top bar cycles **System → Light → Dark**; *System* follows your device setting.

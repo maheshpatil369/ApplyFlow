@@ -4,6 +4,11 @@
 {% block crumbs %}Resume Library{% endblock %}
 {% block content %}
 <div class="mb-5"><h1>Resume Library</h1><p class="mt-1 text-sm text-slate-500">Upload role-specific PDF resumes. Text is extracted locally; files are stored privately and never served publicly.</p></div>
+{% if missing %}<div class="alert-warning mb-5">{{ icon("alert", "h-5 w-5 shrink-0") }}<div><strong>{{ missing | length }} resume PDF{{ '' if missing|length == 1 else 's' }} missing:</strong> {{ missing | map(attribute="label") | join(", ") }}.
+  The server's disk was reset (for example a redeploy without a volume). Open each one and use <strong>Replace PDF</strong> — its emails and campaigns stay linked. New uploads are also stored in the database, so this won't happen again.</div></div>{% endif %}
+<div class="mb-5 flex flex-wrap items-center gap-3 text-sm"><span class="text-slate-500">Resume check:</span>
+  <span class="{{ 'badge-violet' if profile.resume_check_mode == 'approve_all' else 'badge-slate' }}">{{ "Approve all (best match used automatically)" if profile.resume_check_mode == "approve_all" else "Match strictly (asks when unsure)" }}</span>
+  <a href="/settings#resume-check" class="text-xs">Change</a></div>
 <div class="grid gap-6 lg:grid-cols-3">
   <form method="post" action="/resumes" enctype="multipart/form-data" class="card card-body space-y-4">
     <input type="hidden" name="csrf_token" value="{{ csrf }}">
@@ -20,7 +25,7 @@
     <div class="grid gap-4 sm:grid-cols-2">
       {% for r in resumes %}
       <a href="/resumes/{{ r.id }}" class="card card-body block no-underline hover:border-brand-300">
-        <div class="flex items-start justify-between gap-2"><h3 class="truncate">{{ r.label }}</h3>{% if not r.is_active %}<span class="badge-slate">Inactive</span>{% endif %}</div>
+        <div class="flex items-start justify-between gap-2"><h3 class="truncate">{{ r.label }}</h3><span class="flex gap-1">{% if not available[r.id] %}<span class="badge-red">PDF missing</span>{% endif %}{% if not r.is_active %}<span class="badge-slate">Inactive</span>{% endif %}</span></div>
         <p class="mt-0.5 truncate text-xs text-slate-500">{{ r.attachment_filename }} · {{ r.size_bytes | filesize }} · {{ r.page_count }} page{{ '' if r.page_count == 1 else 's' }}</p>
         <div class="mt-3 flex flex-wrap gap-1">{% for t in r.role_tags %}<span class="badge-blue">{{ t }}</span>{% else %}<span class="text-xs text-slate-400">No role tags</span>{% endfor %}</div>
         {% set sk = r.parsed | selectattr("category", "equalto", "skill") | map(attribute="value") | list %}

@@ -46,6 +46,55 @@ def ago(value: datetime | None) -> str:
     return f"{days} days ago"
 
 
+def _clock(local: datetime) -> str:
+    return local.strftime("%I:%M %p").lstrip("0")
+
+
+def smartdt(value: datetime | None) -> str:
+    """'Today, 4:05 PM' · 'Yesterday, 9:40 PM' · 'Monday, 10:12 AM' · '28 Nov, 10:12 AM' · '28 Nov 2025, 10:12 AM' (local time)."""
+    if value is None:
+        return "—"
+    local = to_local(value)
+    if local is None:
+        return "—"
+    days = (local_today() - local.date()).days
+    if days == 0:
+        return f"Today, {_clock(local)}"
+    if days == 1:
+        return f"Yesterday, {_clock(local)}"
+    if 1 < days < 7:
+        return f"{local:%A}, {_clock(local)}"
+    if local.year == local_today().year:
+        return f"{local.day} {local:%b}, {_clock(local)}"
+    return f"{local.day} {local:%b %Y}, {_clock(local)}"
+
+
+def since(value: datetime | None) -> str:
+    """Relative time: 'just now', '12 minutes ago', '3 hours ago', '2 days ago', '5 weeks ago', '3 months ago'."""
+    if value is None:
+        return ""
+    from app.db import utcnow
+
+    secs = max(0, int((utcnow() - value).total_seconds()))
+
+    def unit(n: int, word: str) -> str:
+        return f"{n} {word}{'' if n == 1 else 's'} ago"
+
+    if secs < 60:
+        return "just now"
+    if secs < 3600:
+        return unit(secs // 60, "minute")
+    if secs < 86400:
+        return unit(secs // 3600, "hour")
+    if secs < 14 * 86400:
+        return unit(secs // 86400, "day")
+    if secs < 60 * 86400:
+        return unit(secs // (7 * 86400), "week")
+    if secs < 365 * 86400:
+        return unit(secs // (30 * 86400), "month")
+    return unit(secs // (365 * 86400), "year")
+
+
 def filesize(n: int | None) -> str:
     if not n:
         return "0 B"
@@ -143,7 +192,16 @@ def score_class(score: int) -> str:
 
 
 env.filters.update(
-    localdt=localdt, localdate=localdate, ago=ago, filesize=filesize, nl=or_not_listed, nl2br=nl2br, badge=badge, score_class=score_class
+    smartdt=smartdt,
+    since=since,
+    localdt=localdt,
+    localdate=localdate,
+    ago=ago,
+    filesize=filesize,
+    nl=or_not_listed,
+    nl2br=nl2br,
+    badge=badge,
+    score_class=score_class,
 )
 HELP: dict[str, tuple[str, str]] = {
     "automation": (

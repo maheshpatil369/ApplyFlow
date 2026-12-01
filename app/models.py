@@ -19,6 +19,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    LargeBinary,
     String,
     Text,
     UniqueConstraint,
@@ -123,6 +124,8 @@ class UserProfile(Base, TimestampMixin):
     # Campaign automation: off until the owner explicitly opts in; the emergency stop halts every automated send.
     automation_opt_in: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     automation_emergency_stop: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    # "strict": ask you to choose when resume matching is unsure; "approve_all": always use the best match.
+    resume_check_mode: Mapped[str] = mapped_column(String(20), default="strict", nullable=False)
 
     __table_args__ = (
         CheckConstraint("followup_default_days BETWEEN 1 AND 7", name="ck_profile_followup_days"),
@@ -285,6 +288,9 @@ class Resume(Base, TimestampMixin):
     role_tags: Mapped[list[str]] = mapped_column(JSON, default=list)
     extracted_text: Mapped[str] = mapped_column(Text, default="", nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    # Copy of the PDF in the database, so hosts without a persistent disk (e.g. Railway without a volume) never
+    # lose it on redeploy. The file in APPLYFLOW_DATA_DIR/resumes is restored from it when missing.
+    file_data: Mapped[bytes | None] = mapped_column(LargeBinary, deferred=True)
 
     parsed: Mapped[list[ResumeSkill]] = relationship(back_populates="resume", cascade="all, delete-orphan")
 
@@ -630,3 +636,18 @@ class SchedulerLease(Base):
     name: Mapped[str] = mapped_column(String(60), primary_key=True)
     owner: Mapped[str] = mapped_column(String(120), default="", nullable=False)
     expires_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+
+
+class AppRelease(Base):
+    """One deployed build of ApplyFlow. A new row (next number) is recorded on the first start of each new
+    deployment / commit / code version; restarts of the same build don't add rows."""
+
+    __tablename__ = "app_releases"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    number: Mapped[int] = mapped_column(Integer, nullable=False, unique=True)
+    build_id: Mapped[str] = mapped_column(String(160), nullable=False, unique=True)
+    source: Mapped[str] = mapped_column(String(20), default="code", nullable=False)  # railway | git | env | code
+    commit_sha: Mapped[str] = mapped_column(String(64), default="", nullable=False)
+    commit_message: Mapped[str] = mapped_column(String(300), default="", nullable=False)
+    app_version: Mapped[str] = mapped_column(String(30), default="", nullable=False)
+    deployed_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, nullable=False, index=True)

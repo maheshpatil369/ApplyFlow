@@ -309,7 +309,7 @@ sudo ln -s /etc/nginx/sites-available/applyflow /etc/nginx/sites-enabled/ && sud
 ### Option C — Railway (Dockerfile + Railway PostgreSQL)
 - Railway builds the repo's `Dockerfile` and runs one uvicorn worker on port 8000 (set the service's target port to 8000).
 - Add the Railway PostgreSQL plugin and reference its `DATABASE_URL` in the app service (`postgres://…` is converted to the psycopg driver automatically).
-- **Attach a Railway volume mounted at `/data`** (`APPLYFLOW_DATA_DIR=/data`). Without it, uploaded resume PDFs are lost on every redeploy; ApplyFlow now refuses to send an email whose resume file is missing and tells you to re-upload it.
+- **Attach a Railway volume mounted at `/data`** (`APPLYFLOW_DATA_DIR=/data`). Without it, uploaded resume PDFs are lost on every redeploy; Resume PDFs are also stored in PostgreSQL (since 1.1.0), so uploads survive redeploys either way; a resume uploaded before that and lost shows *PDF missing* with a **Replace PDF** button.
 - Keep `AUTO_MIGRATE=true` so Alembic migrations run on start, or run `python -m app.cli init-db` yourself. Upgrade steps: [docs/UPGRADE.md](docs/UPGRADE.md).
 
 **Production checklist:** `APPLYFLOW_ENV=production`, https `APPLYFLOW_BASE_URL`, random secret and encryption keys, PostgreSQL (or SQLite on a persistent disk), a persistent `APPLYFLOW_DATA_DIR`, the production redirect URI added to the Google OAuth client, scheduled backups, and a single uvicorn worker (`--workers 1`). If you want more web workers, set `SCHEDULER_ENABLED=false` on them and run `python -m app.cli scheduler` as one separate process.
@@ -367,7 +367,7 @@ More detail: [docs/SECURITY.md](docs/SECURITY.md).
 
 ```bash
 pip install -r requirements-dev.txt
-pytest                 # 254 tests, no network access needed (Gmail and websites are mocked)
+pytest                 # 270 tests, no network access needed (Gmail and websites are mocked)
 ruff check . && ruff format --check .
 mypy app
 make build             # compiles CSS if npm exists, byte-compiles, migrates a scratch DB, checks config

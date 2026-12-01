@@ -25,6 +25,8 @@ from app.models import GmailSyncState, User
 FORMAT_VERSION = 1
 EXCLUDED_TABLES = {User.__tablename__}
 SECRET_COLUMNS = {GmailSyncState.__tablename__: {"refresh_token_enc", "access_token_enc", "access_token_expires_at"}}
+# Resume PDFs travel as resumes/<uuid>.pdf files in the ZIP; their database copy is rebuilt from them on restore.
+BULKY_COLUMNS = {"resumes": {"file_data"}}
 RESUME_NAME = re.compile(r"^resumes/[0-9a-f]{32}\.pdf$")
 MAX_BACKUP_BYTES = 500 * 1024 * 1024
 
@@ -64,9 +66,10 @@ def create_backup(db: Session) -> bytes:
     data: dict[str, list[dict[str, Any]]] = {}
     for table in _tables():
         secret = SECRET_COLUMNS.get(table.name, set())
+        bulky = BULKY_COLUMNS.get(table.name, set())
         rows = []
         for row in db.execute(select(table)).mappings():
-            rows.append({k: (None if k in secret else _encode(v)) for k, v in row.items()})
+            rows.append({k: (None if k in secret else _encode(v)) for k, v in row.items() if k not in bulky})
         data[table.name] = rows
     revision = MigrationContext.configure(db.connection()).get_current_revision()
     manifest = {
@@ -82,10 +85,18 @@ def create_backup(db: Session) -> bytes:
         zf.writestr("manifest.json", json.dumps(manifest, indent=2))
         zf.writestr("data.json", json.dumps(data))
         rdir = get_settings().resume_dir
+        written: set[str] = set()
         if rdir.is_dir():
             for p in sorted(rdir.glob("*.pdf")):
                 if re.fullmatch(r"[0-9a-f]{32}\.pdf", p.name):
                     zf.write(p, f"resumes/{p.name}")
+                    written.add(p.name)
+        # PDFs that only exist in the database (disk reset on the host) are included too.
+        from app.models import Resume
+
+        for r in db.query(Resume).all():
+            if r.stored_filename not in written and r.file_data and re.fullmatch(r"[0-9a-f]{32}\.pdf", r.stored_filename):
+                zf.writestr(f"resumes/{r.stored_filename}", bytes(r.file_data))
     return buf.getvalue()
 
 
@@ -147,10 +158,17 @@ def restore_backup(db: Session, blob: bytes) -> dict[str, int]:
             raise
         rdir = get_settings().resume_dir
         rdir.mkdir(parents=True, exist_ok=True)
+        from app.models import Resume
+
+        by_name = {r.stored_filename: r for r in db.query(Resume).all()}
         for n in names:
             if RESUME_NAME.match(n):
-                target = rdir / n.split("/", 1)[1]
-                target.write_bytes(zf.read(n))
+                name = n.split("/", 1)[1]
+                blob = zf.read(n)
+                (rdir / name).write_bytes(blob)
+                if name in by_name:
+                    by_name[name].file_data = blob
+        db.commit()
     return counts
 
 

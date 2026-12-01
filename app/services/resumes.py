@@ -113,21 +113,30 @@ def suggest_role_tags(text: str, skills: dict[str, int]) -> list[str]:
     return [t for t in tags if t in ROLE_PATTERNS][:5]
 
 
-def store_resume(db: Session, data: bytes, filename: str, label: str, tags: list[str]) -> Resume:
+def _prepare_pdf(data: bytes, filename: str) -> tuple[str, int, ParsedResume]:
     validate_pdf(data, filename)
     text, pages = extract_pdf_text(data)
     if len(text.strip()) < 50:
         raise ResumeError("Very little text could be extracted (scanned image PDF?). Export a text-based PDF.")
-    parsed = parse_resume_text(text)
+    return text, pages, parse_resume_text(text)
+
+
+def _write_file(stored: str, data: bytes) -> None:
+    """Best-effort disk copy; the database copy (file_data) is the durable one."""
     settings = get_settings()
-    settings.resume_dir.mkdir(parents=True, exist_ok=True)
-    stored = f"{uuid.uuid4().hex}.pdf"
-    target = settings.resume_dir / stored
-    target.write_bytes(data)
     try:
+        settings.resume_dir.mkdir(parents=True, exist_ok=True)
+        target = settings.resume_dir / stored
+        target.write_bytes(data)
         target.chmod(0o600)
-    except OSError:  # pragma: no cover
+    except OSError:  # read-only or full disk: the database copy still works
         pass
+
+
+def store_resume(db: Session, data: bytes, filename: str, label: str, tags: list[str]) -> Resume:
+    text, pages, parsed = _prepare_pdf(data, filename)
+    stored = f"{uuid.uuid4().hex}.pdf"
+    _write_file(stored, data)
     resume = Resume(
         label=(label or Path(filename).stem)[:200],
         original_filename=safe_filename(filename, "resume", "pdf", 200),
@@ -138,10 +147,34 @@ def store_resume(db: Session, data: bytes, filename: str, label: str, tags: list
         page_count=pages,
         role_tags=tags or parsed.suggested_tags,
         extracted_text=text[:100_000],
+        file_data=data,
     )
     db.add(resume)
     db.flush()
     _replace_parsed(db, resume, parsed)
+    return resume
+
+
+def replace_resume_file(db: Session, resume: Resume, data: bytes, filename: str) -> Resume:
+    """Upload a new PDF for an existing resume. Keeps its id, label, tags and links to drafts/campaigns."""
+    text, pages, parsed = _prepare_pdf(data, filename)
+    old_path = None
+    try:
+        old_path = resume_path(resume)
+    except ResumeError:
+        pass
+    stored = f"{uuid.uuid4().hex}.pdf"
+    _write_file(stored, data)
+    resume.stored_filename = stored
+    resume.original_filename = safe_filename(filename, "resume", "pdf", 200)
+    resume.size_bytes = len(data)
+    resume.sha256 = hashlib.sha256(data).hexdigest()
+    resume.page_count = pages
+    resume.extracted_text = text[:100_000]
+    resume.file_data = data
+    _replace_parsed(db, resume, parsed)
+    if old_path is not None:
+        old_path.unlink(missing_ok=True)
     return resume
 
 
@@ -167,11 +200,30 @@ def resume_path(resume: Resume) -> Path:
 
 
 def read_resume_bytes(resume: Resume) -> bytes:
+    """The exact PDF that was uploaded (SHA-256 verified): from disk, else from the database copy (and re-cache it)."""
     path = resume_path(resume)
-    data = path.read_bytes()
-    if hashlib.sha256(data).hexdigest() != resume.sha256:
-        raise ResumeError("Stored resume file does not match its checksum; re-upload it.")
-    return data
+    if path.is_file():
+        data = path.read_bytes()
+        if hashlib.sha256(data).hexdigest() == resume.sha256:
+            return data
+    stored = resume.file_data
+    if stored and hashlib.sha256(stored).hexdigest() == resume.sha256:
+        _write_file(resume.stored_filename, stored)
+        return bytes(stored)
+    raise ResumeError(
+        f"The PDF for resume '{resume.label}' is missing (uploaded before it was also stored in the database, and the server's "
+        "disk was reset). Open Resumes → this resume → Replace PDF to upload it again; its campaigns stay linked."
+    )
+
+
+def resume_available(resume: Resume) -> bool:
+    """True when the exact PDF can be attached (disk file or database copy)."""
+    try:
+        if resume_path(resume).is_file():
+            return True
+    except ResumeError:
+        return False
+    return bool(resume.file_data)
 
 
 def delete_resume(db: Session, resume: Resume) -> None:

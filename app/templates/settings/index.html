@@ -5,7 +5,7 @@
 {% block content %}
 <h1>Settings &amp; Security</h1>
 <nav class="tabs mt-4" aria-label="Settings sections">
-  {% for id, label in [("profile", "Profile"), ("preferences", "Job preferences"), ("sending", "Sending"), ("automation", "Campaign automation"), ("gmail", "Gmail"), ("security", "Security"), ("data", "Data & privacy"), ("audit", "Audit log")] %}
+  {% for id, label in [("profile", "Profile"), ("preferences", "Job preferences"), ("sending", "Sending"), ("resume-check", "Resume check"), ("automation", "Campaign automation"), ("gmail", "Gmail"), ("security", "Security"), ("data", "Data & privacy"), ("audit", "Audit log"), ("version", "Version")] %}
   <a href="#{{ id }}" class="tab">{{ label }}</a>{% endfor %}
 </nav>
 
@@ -54,6 +54,24 @@
       <span>Add a one-line “reply to opt out” note to application emails. Opt-out replies are always detected and the contact is marked do-not-contact.</span></label>
     <div class="alert-info text-xs">ApplyFlow does not use random delays, account rotation or other tricks to evade Gmail limits or spam filters. Open tracking pixels are not used. SPF/DKIM/DMARC are managed by Google for @gmail.com addresses — you only need them if you send from a custom domain via Google Workspace.</div>
     <button class="btn-primary">Save sending settings</button>
+  </form>
+</section>
+
+<section id="resume-check" class="card mt-6 scroll-mt-20">
+  <div class="card-header"><h2>Resume check {{ help("resume_selection") }}</h2>
+    <span class="{{ 'badge-violet' if profile.resume_check_mode == 'approve_all' else 'badge-slate' }}">{{ "Approve all" if profile.resume_check_mode == "approve_all" else "Match strictly" }}</span></div>
+  <form method="post" action="/settings/resume-check" class="card-body space-y-4">
+    <input type="hidden" name="csrf_token" value="{{ csrf }}">
+    <div class="grid gap-3 md:grid-cols-2">
+      {% for m, title, desc in [("approve_all", "Approve all resumes", "ApplyFlow always attaches the best-matching resume for each position, even when two resumes score close or confidence is low. You are never stopped to choose; you can still change any resume on the review page."),
+                                ("strict", "Match strictly (default)", "When the best match is weak or two resumes score close, ApplyFlow asks you to pick the resume before the email can be approved.")] %}
+      <label class="flex cursor-pointer gap-3 rounded-lg border p-3 text-sm {% if profile.resume_check_mode == m %}border-brand-300 bg-brand-50/50{% else %}border-slate-200{% endif %}">
+        <input class="check mt-0.5" type="radio" name="resume_check_mode" value="{{ m }}" {% if profile.resume_check_mode == m %}checked{% endif %}>
+        <span><span class="font-medium">{{ title }}</span><span class="block text-xs text-slate-500">{{ desc }}</span></span></label>
+      {% endfor %}
+    </div>
+    <p class="help">Either way, an email is only sent when its resume PDF is actually available, so nobody receives an email that says “resume attached” without it.</p>
+    <button class="btn-primary">Save resume check</button>
   </form>
 </section>
 
@@ -168,5 +186,34 @@
     <tbody class="divide-y divide-slate-100">{% for a in audits %}<tr><td class="whitespace-nowrap text-xs">{{ a.at | localdt }}</td><td class="text-sm">{{ a.action }}{% if a.entity_type %} <span class="text-xs text-slate-500">{{ a.entity_type }} #{{ a.entity_id }}</span>{% endif %}</td>
       <td class="hidden max-w-md truncate text-xs text-slate-500 md:table-cell">{% for k, v in a.detail.items() %}{{ k }}={{ v }} {% endfor %}</td><td class="hidden text-xs text-slate-500 md:table-cell">{{ a.ip }}</td></tr>
     {% else %}<tr><td colspan="4" class="text-slate-500">No entries.</td></tr>{% endfor %}</tbody></table></div>
+</section>
+<section id="version" class="card mt-6 scroll-mt-20">
+  <div class="card-header"><h2>Version</h2><span class="text-xs text-slate-500">goes up automatically with every new deployment</span></div>
+  {% set cur = releases | first %}
+  {% if cur %}
+  <div class="card-body flex flex-wrap items-center gap-x-8 gap-y-4">
+    <div class="flex items-center gap-3">
+      <span class="inline-flex h-14 min-w-[3.5rem] items-center justify-center rounded-xl bg-brand-50 px-3 text-xl font-semibold tabular-nums text-brand-700 ring-1 ring-inset ring-brand-200">v{{ version_label(cur.number) }}</span>
+      <div><p class="font-medium text-slate-900">ApplyFlow v{{ version_label(cur.number) }}</p>
+        <p class="text-sm text-slate-600"><time datetime="{{ cur.deployed_at.isoformat() }}Z" title="{{ cur.deployed_at | localdt }} ({{ settings.timezone }})">{{ cur.deployed_at | smartdt }}</time> · {{ cur.deployed_at | since }}</p></div>
+    </div>
+    <dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs text-slate-600">
+      {% if cur.commit_sha %}<dt class="text-slate-400">Commit</dt><dd><code>{{ cur.commit_sha[:7] }}</code>{% if cur.commit_message %} — {{ cur.commit_message }}{% endif %}</dd>{% endif %}
+      <dt class="text-slate-400">Build</dt><dd>{{ {"railway": "Railway deployment", "git": "Git commit", "env": "Build ID", "code": "Code update"}.get(cur.source, cur.source) }}</dd>
+      {% if cur.app_version %}<dt class="text-slate-400">Code</dt><dd>{{ cur.app_version }}</dd>{% endif %}
+    </dl>
+  </div>
+  {% if releases | length > 1 %}
+  <details class="border-t border-slate-200/70"><summary class="flex items-center justify-between px-4 py-3 text-sm sm:px-5"><span class="font-medium">Release history</span><span class="text-xs text-brand-700">Show {{ releases | length }}</span></summary>
+    <ol class="divide-y divide-slate-200/70 text-sm">{% for r in releases %}
+      <li class="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 sm:px-5">
+        <span><span class="font-medium tabular-nums">v{{ version_label(r.number) }}</span>{% if loop.first %} <span class="badge-green">current</span>{% endif %}
+          {% if r.commit_sha %}<code class="ml-1 text-xs">{{ r.commit_sha[:7] }}</code>{% endif %}{% if r.commit_message %} <span class="text-xs text-slate-500">{{ r.commit_message[:80] }}</span>{% endif %}</span>
+        <span class="text-xs text-slate-500" title="{{ r.deployed_at | localdt }}">{{ r.deployed_at | smartdt }}</span></li>{% endfor %}</ol>
+  </details>
+  {% endif %}
+  {% else %}
+  <p class="card-body text-sm text-slate-500">The version is recorded the first time the app starts after its database migrations.</p>
+  {% endif %}
 </section>
 {% endblock %}
