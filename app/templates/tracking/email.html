@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% from "macros.html" import icon, help %}
+{% block title %}Email #{{ d.id }}{% endblock %}
+{% block crumbs %}<a href="/tracking">Email Tracking</a> / Email #{{ d.id }}{% endblock %}
+{% block content %}
+{% set app = d.application %}
+<div class="page-head">
+  <div class="min-w-0"><div class="flex flex-wrap gap-2"><span class="{{ status | badge }}">{{ status }}</span><span class="badge-slate">{{ "first email" if d.kind == "initial" else "follow-up" }}</span></div>
+    <h1 class="mt-2 break-words">{{ d.subject }}</h1>
+    <p class="page-sub">{{ app.company }} · {{ app.job_title }} · to {{ d.to_email }} — {{ status_help[status] }} {{ help("tracking") }}</p></div>
+  <div class="flex flex-wrap gap-2">
+    <a href="/drafts/{{ d.id }}" class="btn-secondary">{{ "Edit / approve" if d.status in ("draft", "failed", "unknown") else "View email" }}</a>
+    <a href="/applications/{{ app.id }}" class="btn-ghost">Application</a>
+    {% if d.campaign_target %}<a href="/campaigns/{{ d.campaign_target.campaign_id }}" class="btn-ghost">Campaign</a>{% endif %}
+  </div>
+</div>
+<div class="grid gap-6 lg:grid-cols-3">
+  <section class="card lg:col-span-2">
+    <div class="card-header"><h2>Timeline</h2></div>
+    {% if timeline %}
+    <ol class="card-body">{% for at, kind, title, detail in timeline %}
+      <li class="relative border-l border-slate-200 pb-4 pl-5 last:pb-0">
+        <span class="absolute -left-[5px] top-1.5 h-2.5 w-2.5 rounded-full {% if kind == 'inbound' and 'ounce' in title %}bg-red-500{% elif kind == 'inbound' %}bg-violet-500{% elif kind == 'send' %}bg-emerald-500{% else %}bg-brand-500{% endif %}"></span>
+        <p class="text-sm font-medium text-slate-900">{{ title }}</p>{% if detail %}<p class="break-words text-sm text-slate-600">{{ detail }}</p>{% endif %}<p class="text-xs text-slate-400">{{ at | localdt }}</p></li>{% endfor %}</ol>
+    {% else %}<p class="card-body text-sm text-slate-500">No events yet.</p>{% endif %}
+  </section>
+  <aside class="space-y-6">
+    <section class="card"><div class="card-header"><h2>Details</h2></div>
+      <dl class="card-body kv sm:grid-cols-[7rem_1fr]">
+        <dt>Recipient</dt><dd>{{ d.to_email }}</dd>
+        <dt>Attachment</dt><dd>{% if d.attach_resume and d.resume %}{{ d.resume.attachment_filename }} ({{ d.resume.label }}){% else %}None{% endif %}</dd>
+        <dt>Sent</dt><dd>{{ d.sent_at | localdt if d.sent_at else "Not sent" }}</dd>
+        <dt>Attempts</dt><dd>{{ d.attempts }}</dd>
+        {% if d.gmail_message_id %}<dt>Gmail ID</dt><dd class="break-all text-xs">{{ d.gmail_message_id }}{% if d.thread_id %}<br>thread {{ d.thread_id }}{% endif %}</dd>{% endif %}
+        {% if d.last_error %}<dt>Last error</dt><dd class="text-red-700">{{ d.last_error }}</dd>{% endif %}
+      </dl></section>
+    <section class="card"><div class="card-header"><h2>Conversation</h2></div>
+      <ul class="divide-y divide-slate-200/70 text-sm">{% for x, st in thread %}
+        <li class="px-5 py-2.5 {% if x.id == d.id %}bg-brand-50/60{% endif %}"><a href="/tracking/emails/{{ x.id }}" class="block truncate">{{ "First email" if x.kind == "initial" else "Follow-up" }} — {{ x.subject }}</a><span class="{{ st | badge }}">{{ st }}</span></li>{% endfor %}
+        {% for m in inbound %}<li class="px-5 py-2.5"><span class="{{ m.classification | badge }}">{{ m.classification.replace('_', ' ') }}</span> <span class="text-xs">{{ m.from_address }}</span><p class="text-xs text-slate-500">{{ m.snippet[:200] }}</p></li>{% endfor %}</ul></section>
+    <details class="card"><summary class="card-header"><h2>Message</h2><span class="text-xs text-brand-700">Show</span></summary><div class="card-body"><div class="mail-preview">{{ d.body_text }}</div></div></details>
+  </aside>
+</div>
+{% endblock %}

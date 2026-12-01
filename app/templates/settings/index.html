@@ -1,11 +1,11 @@
 {% extends "base.html" %}
-{% from "macros.html" import icon, tip %}
+{% from "macros.html" import icon, tip, help %}
 {% block title %}Settings & Security{% endblock %}
 {% block crumbs %}Settings &amp; Security{% endblock %}
 {% block content %}
 <h1>Settings &amp; Security</h1>
-<nav class="mt-4 flex flex-wrap gap-1 rounded-xl bg-slate-100 p-1" aria-label="Settings sections">
-  {% for id, label in [("profile", "Profile"), ("preferences", "Job preferences"), ("sending", "Sending"), ("gmail", "Gmail"), ("security", "Security"), ("data", "Data & privacy"), ("audit", "Audit log")] %}
+<nav class="tabs mt-4" aria-label="Settings sections">
+  {% for id, label in [("profile", "Profile"), ("preferences", "Job preferences"), ("sending", "Sending"), ("automation", "Campaign automation"), ("gmail", "Gmail"), ("security", "Security"), ("data", "Data & privacy"), ("audit", "Audit log")] %}
   <a href="#{{ id }}" class="tab">{{ label }}</a>{% endfor %}
 </nav>
 
@@ -45,7 +45,7 @@
       {% endif %}
     </fieldset>
     <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-      <div><label class="label" for="cap">Daily send cap {{ tip("Live emails (initial + follow-ups) per local day. Max 50.") }}</label><input class="input" id="cap" type="number" min="1" max="50" name="daily_send_cap" value="{{ profile.daily_send_cap }}"></div>
+      <div><label class="label" for="cap">Daily send cap {{ help("daily_limit") }}</label><input class="input" id="cap" type="number" min="1" max="50" name="daily_send_cap" value="{{ profile.daily_send_cap }}"></div>
       <div><label class="label" for="cool">Re-contact cooldown (days)</label><input class="input" id="cool" type="number" min="7" max="365" name="recontact_cooldown_days" value="{{ profile.recontact_cooldown_days }}"></div>
       <div><label class="label" for="maxfu">Max follow-ups per application</label><select class="select" id="maxfu" name="max_followups_per_application">{% for n in [1, 2] %}<option {% if profile.max_followups_per_application == n %}selected{% endif %}>{{ n }}</option>{% endfor %}</select></div>
       <div><label class="label" for="fud">Default follow-up interval (1–7 days)</label><input class="input" id="fud" type="number" min="1" max="7" name="followup_default_days" value="{{ profile.followup_default_days }}"></div>
@@ -57,12 +57,44 @@
   </form>
 </section>
 
+<section id="automation" class="card mt-6 scroll-mt-20">
+  <div class="card-header"><h2>Campaign automation {{ help("automation") }}</h2>
+    {% if profile.automation_emergency_stop %}<span class="badge-red">Emergency stop ON</span>{% elif profile.automation_opt_in %}<span class="badge-green">Enabled</span>{% else %}<span class="badge-slate">Off</span>{% endif %}</div>
+  <div class="card-body grid gap-6 lg:grid-cols-2">
+    <div class="space-y-3 text-sm">
+      <h3>Automated sending (opt-in)</h3>
+      <p class="text-slate-600">When enabled, campaigns you <strong>approve and activate</strong> send their emails on schedule in Live mode. Nothing else is ever sent automatically, and each campaign still needs its own activation.</p>
+      {% if profile.automation_opt_in %}
+        <form method="post" action="/settings/automation" data-confirm="Turn off campaign automation? Active campaigns will be paused."><input type="hidden" name="csrf_token" value="{{ csrf }}"><input type="hidden" name="action" value="disable"><button class="btn-secondary">Turn off automation</button></form>
+      {% else %}
+        <form method="post" action="/settings/automation" class="space-y-3"><input type="hidden" name="csrf_token" value="{{ csrf }}"><input type="hidden" name="action" value="enable">
+          <label class="flex items-start gap-2"><input class="check mt-0.5" type="checkbox" name="automation_ack" value="1" data-enables="#auto-enable">
+            <span>I understand that activated campaigns send approved emails from my Gmail on a schedule without asking again, within my daily limits, and stop on replies, bounces and opt-outs.</span></label>
+          <button id="auto-enable" class="btn-primary" disabled>Enable campaign automation</button></form>
+      {% endif %}
+    </div>
+    <div class="space-y-3 text-sm">
+      <h3>Emergency stop</h3>
+      <p class="text-slate-600">Immediately halts every automated send across all campaigns (manual one-by-one approvals still work). Campaign schedules are kept and continue when you release it.</p>
+      {% if profile.automation_emergency_stop %}
+        <form method="post" action="/settings/automation"><input type="hidden" name="csrf_token" value="{{ csrf }}"><input type="hidden" name="action" value="release_stop"><button class="btn-secondary">Release emergency stop</button></form>
+      {% else %}
+        <form method="post" action="/settings/automation" data-confirm="Stop ALL automated sending now?"><input type="hidden" name="csrf_token" value="{{ csrf }}"><input type="hidden" name="action" value="emergency_stop"><button class="btn-danger">{{ icon("stop", "h-4 w-4") }} Emergency stop</button></form>
+      {% endif %}
+    </div>
+  </div>
+</section>
+
 <section id="gmail" class="card mt-6 scroll-mt-20">
   <div class="card-header"><h2>Gmail connection</h2></div>
   <div class="card-body space-y-4 text-sm">
     {% if not gmail_configured %}
     <div class="alert-warning">Google OAuth is not configured. Set <code>GOOGLE_CLIENT_ID</code> and <code>GOOGLE_CLIENT_SECRET</code> (or <code>GOOGLE_CLIENT_SECRETS_FILE</code>) and register this redirect URI in Google Cloud Console: <code class="break-all">{{ redirect_uri }}</code>. See README → “Gmail OAuth setup”.</div>
     {% elif gmail.refresh_token_enc %}
+    {% if gmail.auth_error %}
+    <div class="alert-error">{{ icon("alert", "h-5 w-5 shrink-0") }}<div class="flex-1"><p class="font-medium">Reconnect needed</p><p>{{ gmail.auth_error }} (since {{ gmail.auth_error_at | localdt }}). Sending and sync are paused; automated campaigns were paused.</p>
+      <form method="post" action="/gmail/connect" class="mt-2"><input type="hidden" name="csrf_token" value="{{ csrf }}"><button class="btn-primary btn-sm">Reconnect Gmail</button></form></div></div>
+    {% endif %}
     <div class="flex flex-wrap items-center justify-between gap-3">
       <div><p class="font-medium">{{ icon("mail", "inline h-4 w-4") }} Connected as {{ gmail.email_address }}</p><p class="text-xs text-slate-500">since {{ gmail.connected_at | localdt }}</p></div>
       <form method="post" action="/gmail/disconnect" data-confirm="Disconnect Gmail and delete stored tokens?"><input type="hidden" name="csrf_token" value="{{ csrf }}"><button class="btn-secondary">Disconnect</button></form>

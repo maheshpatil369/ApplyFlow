@@ -143,8 +143,7 @@
     // Enable a submit button only when a checkbox is ticked: data-enables="#btn"
     var target = t.getAttribute && t.getAttribute("data-enables");
     if (target) {
-      var btn = document.querySelector(target);
-      if (btn) btn.disabled = !t.checked;
+      document.querySelectorAll(target).forEach(function (btn) { btn.disabled = !t.checked; });
     }
   });
 

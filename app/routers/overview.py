@@ -14,9 +14,9 @@ from app.models import (
     WORK_MODES,
     Application,
     ApplicationEvent,
+    Company,
     EmailDraft,
     JobPosting,
-    Company,
     JobSource,
     Resume,
 )

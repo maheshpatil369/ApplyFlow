@@ -1,5 +1,33 @@
 # Changelog
 
+## 1.1.0 — 2026-12-01
+HR outreach, company research and opt-in campaign automation; Gmail reliability fixes; theme and UI redesign.
+Details, the list of issues found and the Railway upgrade steps: [docs/UPGRADE.md](docs/UPGRADE.md).
+
+### Added
+- **HR Outreach**: company + one or more HR emails + one or more positions → one personalised email per position with the
+  best-matching resume, provenance for typed addresses, duplicate-outreach detection, previous-communication lookup.
+- **Company Research**: SSRF-safe reading of the official website and careers page, Greenhouse/Lever/Ashby/SmartRecruiters
+  detection via official APIs, schema.org openings, application URLs, per-field provenance, company status and timeline.
+- **Role matching**: transparent skills/experience/projects/location/role breakdown; best and second-best positions.
+- **Campaign Automation** (off by default): approval bound to each email's SHA-256, send-now, test copies, activation
+  summary, schedules (one-time, daily, every 2–7 days; default every 2 days), max attempts/day, pause/resume/cancel,
+  per-thread pause/postpone/stop, global emergency stop, DB lease so only one scheduler runs.
+- Automatic stopping on reply (per conversation), opt-out, hard bounce, do-not-contact/invalid, max attempts, Gmail
+  authorization expiry; caps and Gmail rate limits defer to the next day.
+- **Email Tracking** dashboard with evidence-based statuses, filters and per-email timelines; follow-up views
+  (pending, scheduled, overdue, sent) with reschedule/pause/stop.
+- Dashboard cards and weekly charts from stored records; 12-section navigation; contextual help on advanced features.
+- Migration `0002` (additive). Settings: `GMAIL_SYNC_MINUTES`, `CAMPAIGN_TICK_MINUTES`.
+
+### Fixed
+- Gmail sync stuck forever on a deleted message; full-resync errors not recorded; wrong reply timestamps (timezone);
+  Gmail-draft-sent detection with a new Message-ID; replies in a new thread missed; expired authorization not surfaced.
+- Interrupted sends stuck in `sending`; blind re-send after an ambiguous attempt without read access; missing resume
+  files detected only at send time; follow-up `References` chain; overlapping syncs.
+- `make build` migrated the database from `.env` instead of a scratch DB; lint/format errors.
+- Dark mode rebuilt on theme tokens (no light flash, every component themed); helper icons no longer on every control.
+
 ## 1.0.0 — 2026-11-28
 First complete release.
 

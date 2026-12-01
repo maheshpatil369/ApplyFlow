@@ -14,4 +14,3 @@ async def read_upload_limited(file: UploadFile, max_bytes: int) -> bytes:
     if len(data) > max_bytes:
         raise UploadTooLarge
     return data
-

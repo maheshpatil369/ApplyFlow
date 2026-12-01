@@ -57,7 +57,9 @@ def campaign_list(request: Request, status: str = "", db: Session = Depends(get_
     upcoming = db.scalars(
         select(CampaignTarget)
         .join(OutreachCampaign, OutreachCampaign.id == CampaignTarget.campaign_id)
-        .where(OutreachCampaign.status == "active", CampaignTarget.status.in_(("pending", "active")), CampaignTarget.next_send_at.is_not(None))
+        .where(
+            OutreachCampaign.status == "active", CampaignTarget.status.in_(("pending", "active")), CampaignTarget.next_send_at.is_not(None)
+        )
         .order_by(CampaignTarget.next_send_at)
         .limit(15)
     ).all()
@@ -65,7 +67,14 @@ def campaign_list(request: Request, status: str = "", db: Session = Depends(get_
         request,
         db,
         "campaigns/list.html",
-        {"campaigns": campaigns, "summaries": {c.id: _summary(c) for c in campaigns}, "status": status, "statuses": CAMPAIGN_STATUSES, "upcoming": upcoming, "nav": "campaigns"},
+        {
+            "campaigns": campaigns,
+            "summaries": {c.id: _summary(c) for c in campaigns},
+            "status": status,
+            "statuses": CAMPAIGN_STATUSES,
+            "upcoming": upcoming,
+            "nav": "campaigns",
+        },
     )
 
 
@@ -152,8 +161,13 @@ async def campaign_schedule(cid: int, request: Request, db: Session = Depends(ge
     c.pause_recipient_on_reply = form_bool(form, "pause_recipient_on_reply")
     try:
         cs.update_schedule(
-            db, c, schedule_kind=sched.schedule_kind, interval_days=sched.interval_days, start_at=sched.start_at(),
-            max_attempts=sched.attempts(), max_per_day=sched.max_per_day,
+            db,
+            c,
+            schedule_kind=sched.schedule_kind,
+            interval_days=sched.interval_days,
+            start_at=sched.start_at(),
+            max_attempts=sched.attempts(),
+            max_per_day=sched.max_per_day,
         )
     except cs.CampaignError as exc:
         db.rollback()
@@ -203,7 +217,9 @@ def _send_initials(request: Request, db: Session, c: OutreachCampaign) -> Respon
             problems.append(f"{t.position.title} → {t.contact.email}: campaign daily limit reached; it will go tomorrow.")
             continue
         try:
-            out = ds.send_draft(db, initial.id, ds.content_hash(initial), ds.default_gmail_factory, actor=request.state.user.username, ip=client_ip(request))
+            out = ds.send_draft(
+                db, initial.id, ds.content_hash(initial), ds.default_gmail_factory, actor=request.state.user.username, ip=client_ip(request)
+            )
         except ds.DraftError as exc:
             db.rollback()
             problems.append(f"{t.position.title} → {t.contact.email}: {exc}")
@@ -211,7 +227,9 @@ def _send_initials(request: Request, db: Session, c: OutreachCampaign) -> Respon
         sent += 1
         budget -= 1 if out.status == "sent" else 0
     mode = get_profile(db).send_mode
-    verb = {"live": "Sent (accepted by Gmail)", "test_self": "Sent test copies to yourself for", "draft_only": "Created Gmail drafts for"}[mode]
+    verb = {"live": "Sent (accepted by Gmail)", "test_self": "Sent test copies to yourself for", "draft_only": "Created Gmail drafts for"}[
+        mode
+    ]
     if sent:
         flash(request, f"{verb} {sent} email(s).", "success")
     for p in problems[:6]:
@@ -251,7 +269,11 @@ def campaign_test(cid: int, request: Request, db: Session = Depends(get_db)) -> 
             problems.append(str(exc))
             break
     if n:
-        flash(request, f"Sent {n} test cop{'y' if n == 1 else 'ies'} (one per position) to your own Gmail address. Recruiters were not emailed.", "success")
+        flash(
+            request,
+            f"Sent {n} test cop{'y' if n == 1 else 'ies'} (one per position) to your own Gmail address. Recruiters were not emailed.",
+            "success",
+        )
     for p in problems[:3]:
         flash(request, p, "error")
     return redirect(f"/campaigns/{c.id}")
@@ -262,8 +284,16 @@ def campaign_activate_form(cid: int, request: Request, db: Session = Depends(get
     c = _campaign(db, cid)
     targets = [(t, cs.next_step(t)) for t in c.targets if t.status not in cs.TERMINAL]
     return render(
-        request, db, "campaigns/activate.html",
-        {"c": c, "targets": targets, "approved": cs.approval_current(c), "start_local": to_local(c.start_at) if c.start_at else None, "nav": "campaigns"},
+        request,
+        db,
+        "campaigns/activate.html",
+        {
+            "c": c,
+            "targets": targets,
+            "approved": cs.approval_current(c),
+            "start_local": to_local(c.start_at) if c.start_at else None,
+            "nav": "campaigns",
+        },
     )
 
 

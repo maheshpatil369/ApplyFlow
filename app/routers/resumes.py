@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, UploadFile
 from fastapi.responses import Response
 from sqlalchemy.orm import Session
 
+from app.config import get_settings
 from app.db import get_db
 from app.deps import csrf_protect, flash, form_bool, redirect, render, require_user
 from app.models import JobPosting, Resume
@@ -23,7 +24,6 @@ from app.services.resumes import (
 )
 from app.services.skills import ROLE_PATTERNS
 from app.uploads import UploadTooLarge, read_upload_limited
-from app.config import get_settings
 
 router = APIRouter(dependencies=[Depends(require_user), Depends(csrf_protect)])
 

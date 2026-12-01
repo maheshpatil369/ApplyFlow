@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import Response
 from sqlalchemy import select
@@ -18,10 +20,14 @@ from app.services.outreach import OutreachInput, ScheduleInput, build_campaign, 
 router = APIRouter(dependencies=[Depends(require_user), Depends(csrf_protect)])
 
 
-def _form_ctx(db: Session, values: dict, errors: list[str] | None = None, warnings: list[str] | None = None, duplicates: list[str] | None = None) -> dict:
+def _form_ctx(
+    db: Session, values: dict, errors: list[str] | None = None, warnings: list[str] | None = None, duplicates: list[str] | None = None
+) -> dict:
     ensure_default_templates(db)
     templates = db.scalars(
-        select(EmailTemplate).where(EmailTemplate.kind.not_in(("followup", "outreach_followup"))).order_by(EmailTemplate.kind.desc(), EmailTemplate.name)
+        select(EmailTemplate)
+        .where(EmailTemplate.kind.not_in(("followup", "outreach_followup")))
+        .order_by(EmailTemplate.kind.desc(), EmailTemplate.name)
     ).all()
     company = db.get(Company, int(values["company_id"])) if str(values.get("company_id", "")).isdigit() else None
     jobs = company_jobs(db, company) if company is not None else []
@@ -34,15 +40,28 @@ def _form_ctx(db: Session, values: dict, errors: list[str] | None = None, warnin
         "company": company,
         "company_jobs": jobs,
         "recent": recently_contacted(db),
-        "drafts_waiting": db.scalars(select(OutreachCampaign).where(OutreachCampaign.status == "draft").order_by(OutreachCampaign.created_at.desc()).limit(8)).all(),
+        "drafts_waiting": db.scalars(
+            select(OutreachCampaign).where(OutreachCampaign.status == "draft").order_by(OutreachCampaign.created_at.desc()).limit(8)
+        ).all(),
         "nav": "outreach",
     }
 
 
 @router.get("/outreach")
-def outreach_form(request: Request, company_id: int | None = None, job_id: list[int] | None = None, db: Session = Depends(get_db)) -> Response:
+def outreach_form(
+    request: Request, company_id: int | None = None, job_id: list[int] | None = None, db: Session = Depends(get_db)
+) -> Response:
     day, time = default_start()
-    values: dict = {"positions": [""], "schedule_kind": "interval", "interval_days": 2, "max_attempts": 3, "max_per_day": 3, "start_date": day, "start_time": time, "job_ids": job_id or []}
+    values: dict = {
+        "positions": [""],
+        "schedule_kind": "interval",
+        "interval_days": 2,
+        "max_attempts": 3,
+        "max_per_day": 3,
+        "start_date": day,
+        "start_time": time,
+        "job_ids": job_id or [],
+    }
     if company_id:
         company = db.get(Company, company_id)
         if company is not None:
@@ -54,12 +73,12 @@ def outreach_form(request: Request, company_id: int | None = None, job_id: list[
 
 
 @router.get("/outreach/contact-lookup")
-def contact_lookup(request: Request, email: str = "", db: Session = Depends(get_db)) -> Response:
+def contact_lookup(request: Request, emails: str = "", db: Session = Depends(get_db)) -> Response:
     """HTMX: show previous communication with each address typed into the recipients box."""
     from app.services.outreach import parse_emails
 
     rows = []
-    for e in parse_emails(email).valid[:10]:
+    for e in parse_emails(emails[:3000]).valid[:10]:
         rows.append((e, *contact_history(db, e)))
     return render(request, db, "outreach/_history.html", {"rows": rows})
 
@@ -93,7 +112,7 @@ async def outreach_create(request: Request, db: Session = Depends(get_db)) -> Re
         schedule=sched,
         allow_duplicates=form_bool(form, "allow_duplicates"),
     )
-    values = {k: form.get(k, "") for k in form.keys()}
+    values: dict[str, Any] = {k: form.get(k, "") for k in form}
     values.update(positions=positions or [""], job_ids=job_ids, provenance_confirmed=data.provenance_confirmed)
 
     # Optional: research the company first, so positions can be linked to its published openings.
@@ -113,7 +132,9 @@ async def outreach_create(request: Request, db: Session = Depends(get_db)) -> Re
     campaign, pf = build_campaign(db, data, actor=request.state.user.username)
     if campaign is None:
         db.rollback()
-        return render(request, db, "outreach/form.html", _form_ctx(db, values, pf.errors, pf.warnings, pf.duplicate_campaigns), status_code=422)
+        return render(
+            request, db, "outreach/form.html", _form_ctx(db, values, pf.errors, pf.warnings, pf.duplicate_campaigns), status_code=422
+        )
     for w in pf.warnings:
         flash(request, w, "warning")
     flash(

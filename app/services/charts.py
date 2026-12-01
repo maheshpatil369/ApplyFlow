@@ -81,7 +81,9 @@ def grouped_bars(labels: list[str], series: list[tuple[str, str, list[int]]], wi
             bars.append(Bar(x, y, bar_w, h, _bar_path(x, y, bar_w, h), cls, v, lab, name))
             if i == n - 1 and v:
                 end_labels.append((x + bar_w / 2, y - 4, v))
-    ticks = [(bottom - plot_h * t / top_val, t) for t in (0, top_val // 2, top_val)] if top_val else [(bottom, 0)]
+    ticks: list[tuple[float, int]] = (
+        [(float(bottom - plot_h * t / top_val), t) for t in (0, top_val // 2, top_val)] if top_val else [(float(bottom), 0)]
+    )
     xlabels = [(left + band * i + band / 2, lab) for i, lab in enumerate(labels)]
     return BarChart(
         width=width,

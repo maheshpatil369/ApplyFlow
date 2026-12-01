@@ -1,7 +1,7 @@
 {% extends "base.html" %}
-{% from "macros.html" import icon, tip %}
+{% from "macros.html" import icon, tip, help %}
 {% block title %}Draft #{{ d.id }}{% endblock %}
-{% block crumbs %}<a href="/queue">Sending Queue</a> / Draft #{{ d.id }}{% endblock %}
+{% block crumbs %}{% if d.campaign_target %}<a href="/campaigns/{{ d.campaign_target.campaign_id }}">Campaign</a>{% else %}<a href="/queue">Sending Queue</a>{% endif %} / Draft #{{ d.id }}{% endblock %}
 {% block content %}
 {% set editable = d.status in ("draft", "failed") %}
 {% set gmail_addr = gmail_state.email_address if gmail_state else "" %}
@@ -12,6 +12,8 @@
   {% if editable %}<form method="post" action="/drafts/{{ d.id }}/cancel" data-confirm="Cancel this draft?"><input type="hidden" name="csrf_token" value="{{ csrf }}"><button class="btn-ghost">Cancel draft</button></form>{% endif %}
 </div>
 
+{% if d.campaign_target %}<div class="alert-info mb-4">{{ icon("repeat", "h-5 w-5 shrink-0") }}<div class="flex-1">This email is part of <a href="/campaigns/{{ d.campaign_target.campaign_id }}">{{ d.campaign_target.campaign.name }}</a> ({{ "first email" if d.sequence == 1 else "follow-up " ~ (d.sequence - 1) }}).
+  {% if d.approved_content_hash %}It is approved for the campaign — saving a change removes that approval and pauses automation until you approve again.{% endif %} {{ help("approval") }}</div></div>{% endif %}
 {% if d.last_error %}<div class="alert-error mb-4">{{ icon("alert", "h-5 w-5 shrink-0") }}<div><strong>Last attempt:</strong> {{ d.last_error }}</div></div>{% endif %}
 {% if d.status == "sent" %}<div class="alert-success mb-4">Sent — accepted by Gmail on {{ d.sent_at | localdt }} (Gmail ID {{ d.gmail_message_id }}). Acceptance does not guarantee inbox delivery.</div>{% endif %}
 {% if d.status == "gmail_draft" %}<div class="alert-info mb-4">Created as a draft in your Gmail Drafts folder. Nothing was sent. Send it from Gmail when you're ready; sync will detect it.</div>{% endif %}
@@ -28,7 +30,7 @@
         <div><label class="label" for="body_text">Message</label><textarea class="textarea" id="body_text" name="body_text" rows="14" data-wordcount="#wc" required>{{ d.body_text }}</textarea>
           <p class="help">Plain text. A clean HTML alternative is generated from it automatically.</p></div>
         <fieldset>
-          <legend class="label">Attachment {{ tip("Only the resume you pick here is attached. If match confidence is low you must choose explicitly.") }}</legend>
+          <legend class="label">Attachment {{ help("resume_selection") }}</legend>
           {% if rec.reason %}<p class="mb-2 text-xs {% if rec.requires_choice %}text-amber-700{% else %}text-emerald-700{% endif %}">{{ rec.reason }}</p>{% endif %}
           {% set scores = {} %}{% for m in rec.get('matches', []) %}{% set _ = scores.update({m.resume_id: m}) %}{% endfor %}
           <div class="space-y-2">
@@ -89,6 +91,10 @@
         {% elif profile.send_mode == "test_self" %}This sends a <strong>test copy to your own address</strong> ({{ gmail_addr or "not connected" }}). The recruiter is not emailed.
         {% else %}This creates a <strong>draft in your Gmail</strong>. Nothing is sent.{% endif %}
       </p>
+      {% if d.status == "unknown" %}
+      <label class="flex items-start gap-2 rounded-lg bg-amber-50 p-2 text-sm text-amber-900"><input class="check mt-0.5" type="checkbox" name="confirmed_not_sent" value="1">
+        <span>The last attempt's result is unknown. If ApplyFlow cannot read your Gmail, I checked my Gmail <strong>Sent</strong> folder and this email is not there.</span></label>
+      {% endif %}
       <label class="flex items-start gap-2 text-sm"><input class="check mt-0.5" type="checkbox" name="confirm_reviewed" value="1" data-enables="#approve-btn" {% if chk.blockers %}disabled{% endif %}>
         <span>I reviewed the recipient, subject, message and attachment above and approve this specific email.</span></label>
       <button id="approve-btn" class="{% if profile.send_mode == 'live' %}btn-success{% else %}btn-primary{% endif %} w-full" disabled data-busy="Sending…">

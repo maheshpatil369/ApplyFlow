@@ -71,7 +71,9 @@ ATS_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     ("freshteam", re.compile(r"([a-z0-9-]+)\.freshteam\.com/jobs", re.I)),
 ]
 ATS_SLUG_STOPWORDS = {"embed", "js", "v1", "api", "jobs", "careers", "static", "assets", "cdn", "www", "app", "widget"}
-CAREERS_TEXT = re.compile(r"\b(careers?|jobs|join (?:us|our team)|work (?:with|at) us|open (?:positions|roles)|we'?re hiring|hiring)\b", re.I)
+CAREERS_TEXT = re.compile(
+    r"\b(careers?|jobs|join (?:us|our team)|work (?:with|at) us|open (?:positions|roles)|we'?re hiring|hiring)\b", re.I
+)
 CAREERS_PATH = re.compile(r"/(careers?|jobs|join-us|joinus|work-with-us|open-positions|hiring)(?:[/?#.]|$)", re.I)
 PRODUCT_PATH = re.compile(r"^/(products?|solutions?|services?|platform|features)(?:/|$)", re.I)
 NEWS_HINT = re.compile(r"\b(news(?:room)?|press|blog|announcements?|updates)\b", re.I)
@@ -109,7 +111,9 @@ def normalize_domain(value: str) -> str:
     if re.fullmatch(r"[\d.]+", host) or ":" in host:
         raise ResearchError("Enter the company's domain name, not an IP address.")
     labels = host.split(".")
-    if not all(re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", lbl) for lbl in labels) or not re.fullmatch(r"[a-z]{2,24}|xn--[a-z0-9-]+", labels[-1]):
+    if not all(re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", lbl) for lbl in labels) or not re.fullmatch(
+        r"[a-z]{2,24}|xn--[a-z0-9-]+", labels[-1]
+    ):
         raise ResearchError("That domain name is not valid.")
     if host in ("localhost",) or host.endswith((".local", ".internal", ".localhost", ".lan")):
         raise ResearchError("Local or internal host names cannot be researched.")
@@ -236,7 +240,11 @@ def parse_page(html_text: str, url: str) -> PageInfo:
             types = types if isinstance(types, list) else [types]
             if any(str(t) in ("Organization", "Corporation", "LocalBusiness", "OnlineBusiness", "NGO") for t in types) and not org:
                 org = item
-    links = [(urljoin(url, href.strip()), text) for href, text in parser.links if not href.strip().lower().startswith(("mailto:", "tel:", "javascript:", "#"))]
+    links = [
+        (urljoin(url, href.strip()), text)
+        for href, text in parser.links
+        if not href.strip().lower().startswith(("mailto:", "tel:", "javascript:", "#"))
+    ]
     return PageInfo(
         url=url,
         title=nz.collapse_ws(parser.title),
@@ -458,7 +466,9 @@ def research_company(
             else "Careers page has no structured job data (schema.org JobPosting); openings must be checked on the page itself"
         )
     elif detected:
-        report.log.append(f"{ATS_LABELS.get(detected[0][0], detected[0][0])} boards are not read automatically; open the careers page to see openings.")
+        report.log.append(
+            f"{ATS_LABELS.get(detected[0][0], detected[0][0])} boards are not read automatically; open the careers page to see openings."
+        )
 
     _store_jobs(db, company, raws, now, complete_listing, report)
 

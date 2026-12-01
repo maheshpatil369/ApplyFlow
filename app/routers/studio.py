@@ -160,8 +160,10 @@ async def draft_send(did: int, request: Request, db: Session = Depends(get_db)) 
             ds.default_gmail_factory,
             actor=request.state.user.username,
             ip=client_ip(request),
+            confirmed_not_sent=form_bool(form, "confirmed_not_sent"),
         )
     except ds.DraftError as exc:
+        db.rollback()
         flash(request, str(exc), "error")
         return redirect(f"/drafts/{d.id}")
     flash(request, outcome.message, "success")
@@ -184,4 +186,4 @@ def draft_cancel(did: int, request: Request, db: Session = Depends(get_db)) -> R
         flash(request, "Draft cancelled.", "success")
     else:
         flash(request, f"A '{d.status}' draft cannot be cancelled.", "warning")
-    return redirect("/queue")
+    return redirect(f"/campaigns/{d.campaign_target.campaign_id}" if d.campaign_target is not None else "/queue")

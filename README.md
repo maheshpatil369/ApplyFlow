@@ -7,9 +7,14 @@ ApplyFlow is a private, single-user web app for job discovery and application tr
 - helps you **apply manually** on the employer's official site and keeps a full timeline,
 - drafts a **tailored application email** from templates (no AI) with the right resume attached,
 - **sends only after you approve that exact email**, one at a time, through the Gmail API (OAuth 2.0),
-- tracks replies and bounces, and manages **follow-ups** at intervals of 1–7 days that you approve individually.
+- tracks replies and bounces, and manages **follow-ups** at intervals of 1–7 days that you approve individually,
+- runs **HR outreach**: enter a company, HR email(s) and one or more positions → it researches the company's official
+  website and careers page, ranks the published openings against your profile, picks the right resume per position and
+  writes a separate personalised email for each,
+- optionally runs **automated campaigns** (opt-in, Live mode only): after you approve the exact emails and activate a
+  campaign, follow-ups go out on your schedule (every 2 days by default) and stop by themselves on a reply, bounce or opt-out.
 
-> **What ApplyFlow will not do:** scrape LinkedIn/Indeed/Naukri/Glassdoor, bypass logins, CAPTCHAs or robots.txt, invent jobs or recruiter emails, guess addresses, send in bulk, send anything automatically in the background, auto-submit applications, or promise inbox placement, opens or replies.
+> **What ApplyFlow will not do:** scrape LinkedIn/Indeed/Naukri/Glassdoor, bypass logins, CAPTCHAs or robots.txt, invent jobs or recruiter emails, guess addresses, send in bulk, send anything you have not approved in its exact form, send automatically unless you opted in and activated that campaign, auto-submit applications, or promise inbox placement, opens or replies.
 
 | Overview | Job Discovery | Draft review & approval |
 |---|---|---|
@@ -43,7 +48,7 @@ ApplyFlow is a private, single-user web app for job discovery and application tr
 17. [Development: tests, lint, build](#development-tests-lint-build)
 18. [What needs your own credentials](#what-needs-your-own-credentials)
 
-More docs: [ARCHITECTURE](docs/ARCHITECTURE.md) · [SECURITY](docs/SECURITY.md) · [SOURCES](docs/SOURCES.md) · [USER GUIDE](docs/USER_GUIDE.md) · [CHANGELOG](CHANGELOG.md)
+More docs: [UPGRADE (Dec 2026)](docs/UPGRADE.md) · [ARCHITECTURE](docs/ARCHITECTURE.md) · [SECURITY](docs/SECURITY.md) · [SOURCES](docs/SOURCES.md) · [USER GUIDE](docs/USER_GUIDE.md) · [CHANGELOG](CHANGELOG.md)
 
 ---
 
@@ -63,6 +68,11 @@ More docs: [ARCHITECTURE](docs/ARCHITECTURE.md) · [SECURITY](docs/SECURITY.md) 
 | **Tracking** | Gmail history-cursor sync with full-resync fallback. Classifies replies, auto-replies, hard and soft bounces, and opt-outs, with manual correction. Detects Gmail drafts you later sent yourself. Open tracking is not used. |
 | **Data** | CSV/XLSX/PDF import with column mapping and preview. CSV/XLSX export protected against formula injection. Backup ZIP (data plus resumes, credentials excluded) and restore. Deletion controls and an audit log. |
 | **Security** | Argon2 passwords, optional TOTP, CSRF on every write, rate limits on login and OAuth, strict CSP with no inline scripts, secure cookies, HSTS in production, Fernet-encrypted tokens with key rotation, and a refusal to start in production with insecure config. |
+| **Company Research** | Enter a domain: reads the official homepage (title, description, schema.org Organization, products in the site navigation, technologies mentioned), finds the careers page and detects Greenhouse / Lever / Ashby / SmartRecruiters boards (Workable, Recruitee, Zoho, Keka, Darwinbox, Freshteam are detected and linked). Openings come from official public APIs or schema.org JobPosting data. Every value records the URL it came from; missing values say so. SSRF-safe fetching (public IPs only, every redirect re-validated), robots.txt enforced. |
+| **Role matching** | Transparent per-opening match: skills 40 %, experience 20 %, project relevance 15 %, location/work mode 15 %, role 10 %; components without data are left out, not guessed. Best / second-best positions are highlighted with the reasons. |
+| **HR Outreach** | Company + one or more HR emails + one or more positions (or tick discovered openings). Validates and de-duplicates addresses, records where each address came from, refuses suppressed contacts, warns about duplicate outreach and shows previous communication. One personalised email per position (subject, skills, a project line and internship line taken verbatim from the resume selected for that position, your contact details) plus follow-up drafts. |
+| **Campaign Automation** | Review page with every email + attachment, per-position resume override, regenerate, test copies to yourself, approve (bound to a SHA-256 of each email), “send first emails now”, or activate the schedule (one-time, daily, every 2–7 days; start date/time; max emails per thread; max per day). Pause/resume/cancel per campaign or per thread, postpone a thread, global emergency stop. A database lease guarantees one scheduler at a time. |
+| **Email Tracking** | One evidence-based status per email (drafted, scheduled, sending, Gmail draft, sent, delivered — only with a reply/auto-reply as evidence —, replied, hard/soft bounced, failed, unknown, follow-up due, cancelled), filters by company, HR email, position, status, date, resume and campaign, and a full timeline per email. |
 | **UI** | FastAPI + Jinja2 + HTMX, Tailwind compiled locally (no runtime CDN), responsive with a mobile drawer navigation, keyboard focus styles, and honest empty, loading, error and confirmation states. |
 
 ## Architecture
@@ -76,7 +86,7 @@ flowchart LR
     R[Routers<br/>auth · jobs · studio · followups · settings …]
     S[Services<br/>scoring · matching · templating · drafts · sync]
     A[Source adapters<br/>Greenhouse · Lever · Ashby · SmartRecruiters · Remotive · RSS · JSON-LD]
-    SCH[APScheduler<br/>discovery · reminders · sync<br/><i>never sends</i>]
+    SCH[APScheduler<br/>discovery · reminders · sync · campaigns<br/><i>sends only approved + activated campaigns</i>]
   end
   DB[(SQLite / PostgreSQL<br/>SQLAlchemy + Alembic)]
   FS[(Private data dir<br/>resumes · imports · backups)]
@@ -170,8 +180,10 @@ Everything is configured through environment variables or a `.env` file in the p
 | `GOOGLE_CLIENT_SECRETS_FILE` | — | Alternative: path to the downloaded client JSON |
 | `GMAIL_SYNC_ENABLED` | `true` | Requests `gmail.readonly` for reply/bounce sync and Sent-folder checks before retries |
 | `GMAIL_DRAFTS_ENABLED` | `true` | Requests `gmail.compose` for “draft only” mode |
-| `SCHEDULER_ENABLED` | `true` | In-process scheduler (discovery, reminders, sync). Never sends email |
+| `SCHEDULER_ENABLED` | `true` | In-process scheduler (discovery, reminders, sync, campaign automation). Run it in exactly one process |
 | `DISCOVERY_HOUR` | `7` | Local hour for the daily discovery run |
+| `GMAIL_SYNC_MINUTES` | `15` | Minutes between reply/bounce syncs (5–120). A sync also runs right before any automated follow-up |
+| `CAMPAIGN_TICK_MINUTES` | `5` | Minutes between campaign-automation checks (1–60). Sends only for campaigns you approved and activated, with automation enabled in Settings and Live mode |
 | `AUTO_MIGRATE` | `true` | Runs `alembic upgrade head` on startup |
 | `APPLYFLOW_CONTACT_EMAIL` | — | Optional contact added to the discovery User-Agent |
 | `MAX_RESUME_MB` / `MAX_IMPORT_MB` | `5` / `10` | Upload limits |
@@ -227,7 +239,7 @@ ApplyFlow sends through **your own** Gmail account using the official Gmail API.
 source .venv/bin/activate
 uvicorn app.main:app --reload            # http://127.0.0.1:8000
 ```
-- Background jobs run inside the app process: daily discovery at `DISCOVERY_HOUR`, a catch-up check every hour, follow-up reminders every hour, and Gmail sync every 30 minutes. **None of them sends email.**
+- Background jobs run inside the app process: daily discovery at `DISCOVERY_HOUR`, a catch-up check every hour, follow-up reminders every hour, Gmail sync every `GMAIL_SYNC_MINUTES`, and the campaign scheduler every `CAMPAIGN_TICK_MINUTES`. **Only the campaign scheduler can send, and only campaigns you approved and activated** with automation enabled in Settings (off by default), the emergency stop off and Live mode on.
 - To try the UI with labelled sample data, set `APPLYFLOW_DEMO_MODE=true` and run `python -m app.cli seed-demo`. Use a separate data dir and never use demo mode in production.
 
 Useful CLI commands: `discover`, `sync-gmail [--full]`, `mark-followups`, `backup`, `restore <zip>`, `rotate-keys`, `scheduler` (standalone process). Run `python -m app.cli -h` for the full list.
@@ -294,6 +306,12 @@ sudo cp deploy/nginx-applyflow.conf /etc/nginx/sites-available/applyflow   # edi
 sudo ln -s /etc/nginx/sites-available/applyflow /etc/nginx/sites-enabled/ && sudo certbot --nginx -d jobs.example.org
 ```
 
+### Option C — Railway (Dockerfile + Railway PostgreSQL)
+- Railway builds the repo's `Dockerfile` and runs one uvicorn worker on port 8000 (set the service's target port to 8000).
+- Add the Railway PostgreSQL plugin and reference its `DATABASE_URL` in the app service (`postgres://…` is converted to the psycopg driver automatically).
+- **Attach a Railway volume mounted at `/data`** (`APPLYFLOW_DATA_DIR=/data`). Without it, uploaded resume PDFs are lost on every redeploy; ApplyFlow now refuses to send an email whose resume file is missing and tells you to re-upload it.
+- Keep `AUTO_MIGRATE=true` so Alembic migrations run on start, or run `python -m app.cli init-db` yourself. Upgrade steps: [docs/UPGRADE.md](docs/UPGRADE.md).
+
 **Production checklist:** `APPLYFLOW_ENV=production`, https `APPLYFLOW_BASE_URL`, random secret and encryption keys, PostgreSQL (or SQLite on a persistent disk), a persistent `APPLYFLOW_DATA_DIR`, the production redirect URI added to the Google OAuth client, scheduled backups, and a single uvicorn worker (`--workers 1`). If you want more web workers, set `SCHEDULER_ENABLED=false` on them and run `python -m app.cli scheduler` as one separate process.
 
 ## Hosting options & free-tier limits
@@ -312,7 +330,7 @@ ApplyFlow needs an always-on process (for the scheduler), persistent storage (re
 - **Backup:** Settings → Data & privacy → *Download backup*, or `python -m app.cli backup [--output file.zip]`. The ZIP holds all tables plus resume files. **It never contains your login or Gmail tokens.** Store it privately; it does contain personal data. Example cron job for 02:30 every day: `30 2 * * * cd /opt/ApplyFlow && .venv/bin/python -m app.cli backup`.
 - **Restore:** Settings → *Restore* (type `RESTORE`), or `python -m app.cli restore file.zip`. This replaces all data and keeps your login. Reconnect Gmail afterwards.
 - **PostgreSQL:** you can additionally use `pg_dump` / `pg_restore`.
-- **Update:** back up → replace the code (keep `.env` and `data/`) → `pip install -r requirements.txt` → `python -m app.cli init-db` (migrations) → restart.
+- **Update:** back up → replace the code (keep `.env` and `data/`) → `pip install -r requirements.txt` → `python -m app.cli init-db` (migrations) → restart. Hosted on Railway? Follow [docs/UPGRADE.md](docs/UPGRADE.md).
 
 ## Troubleshooting
 
@@ -349,7 +367,7 @@ More detail: [docs/SECURITY.md](docs/SECURITY.md).
 
 ```bash
 pip install -r requirements-dev.txt
-pytest                 # 172 tests, no network access needed
+pytest                 # 254 tests, no network access needed (Gmail and websites are mocked)
 ruff check . && ruff format --check .
 mypy app
 make build             # compiles CSS if npm exists, byte-compiles, migrates a scratch DB, checks config

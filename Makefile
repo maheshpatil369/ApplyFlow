@@ -21,11 +21,12 @@ typecheck:
 css:
 	cd frontend && npm install && npm run build:css
 
-# "Production build": compile CSS (if Node is available), byte-compile, migrate a scratch DB, verify config.
+# "Production build": compile CSS (if Node is available), byte-compile, migrate a throwaway SQLite DB in /tmp
+# (never the DATABASE_URL from .env), verify config.
 build:
 	@if command -v npm >/dev/null; then $(MAKE) css; else echo "npm not found: using committed app/static/css/app.css"; fi
 	python -m compileall -q app
-	APPLYFLOW_DATA_DIR=$$(mktemp -d) python -m app.cli init-db
+	SCRATCH=$$(mktemp -d) && APPLYFLOW_DATA_DIR=$$SCRATCH DATABASE_URL=sqlite:///$$SCRATCH/build.db python -m app.cli init-db
 	python -m app.cli check-config
 
 check: lint typecheck test build

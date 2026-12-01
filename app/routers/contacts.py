@@ -7,6 +7,7 @@ from fastapi.responses import Response
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
+from app.config import get_settings
 from app.db import get_db
 from app.deps import client_ip, csrf_protect, flash, form_bool, redirect, render, require_user
 from app.models import Contact, EmailDraft, ImportBatch
@@ -25,7 +26,6 @@ from app.services.importer import (
 )
 from app.services.normalize import is_http_url
 from app.uploads import UploadTooLarge, read_upload_limited
-from app.config import get_settings
 
 router = APIRouter(dependencies=[Depends(require_user), Depends(csrf_protect)])
 

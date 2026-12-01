@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% from "macros.html" import icon, empty, help %}
+{% block title %}Campaign Automation{% endblock %}
+{% block crumbs %}Campaign Automation{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Campaign Automation {{ help("automation") }}</h1>
+    <p class="page-sub">Each campaign is a set of approved, personalised email threads. Automated sending is optional: it runs only for campaigns you activate, only in Live mode, and stops by itself on replies, bounces and opt-outs.</p></div>
+  <a href="/outreach" class="btn-primary">{{ icon("plus", "h-4 w-4") }} New HR outreach</a>
+</div>
+
+<div class="mb-6 grid gap-3 md:grid-cols-3">
+  <div class="stat"><div class="stat-label">Automation</div>
+    <div class="mt-1 text-sm font-semibold">{% if profile.automation_emergency_stop %}<span class="text-red-700">Emergency stop ON</span>{% elif profile.automation_opt_in %}<span class="text-emerald-700">Enabled</span>{% else %}Off (opt-in){% endif %}</div>
+    <a href="/settings#automation" class="text-xs">Settings</a></div>
+  <div class="stat"><div class="stat-label">Sending mode</div><div class="mt-1 text-sm font-semibold">{{ {"draft_only": "Draft only", "test_self": "Test (to yourself)", "live": "Live"}[profile.send_mode] }}</div>
+    <p class="stat-sub">{% if profile.send_mode != "live" %}Automated campaigns wait until Live mode.{% else %}Automated sends are allowed.{% endif %}</p></div>
+  <div class="stat"><div class="stat-label">Global daily cap {{ help("daily_limit") }}</div><div class="stat-value">{{ profile.daily_send_cap }}</div></div>
+</div>
+
+{% if not profile.automation_emergency_stop and profile.automation_opt_in %}
+<form method="post" action="/settings/automation" class="mb-6" data-confirm="Stop ALL automated sending now?"><input type="hidden" name="csrf_token" value="{{ csrf }}"><input type="hidden" name="action" value="emergency_stop"><input type="hidden" name="back" value="/campaigns">
+  <button class="btn-danger btn-sm">{{ icon("stop", "h-4 w-4") }} Emergency stop all automation</button></form>
+{% endif %}
+
+{% if upcoming %}
+<section class="card mb-6"><div class="card-header"><h2>Next scheduled emails</h2></div>
+  <div class="table-wrap"><table class="table"><thead><tr><th>When (IST)</th><th>Position</th><th>Recipient</th><th class="hidden md:table-cell">Campaign</th></tr></thead>
+    <tbody class="divide-y divide-slate-200/70">{% for t in upcoming %}<tr><td class="whitespace-nowrap">{{ t.next_send_at | localdt }}</td><td>{{ t.position.title }}</td><td class="text-xs">{{ t.contact.email }}</td><td class="hidden md:table-cell"><a href="/campaigns/{{ t.campaign_id }}">{{ t.campaign.name }}</a></td></tr>{% endfor %}</tbody></table></div></section>
+{% endif %}
+
+<nav class="tabs mb-4" aria-label="Filter campaigns">
+  <a href="/campaigns" class="tab {% if not status %}active{% endif %}">All</a>
+  {% for s in statuses %}<a href="/campaigns?status={{ s }}" class="tab {% if status == s %}active{% endif %} capitalize">{{ s }}</a>{% endfor %}
+</nav>
+{% if campaigns %}
+<div class="card table-wrap">
+  <table class="table">
+    <thead><tr><th>Campaign</th><th>Status</th><th class="hidden md:table-cell">Schedule</th><th>Progress</th><th class="hidden lg:table-cell">Last run</th></tr></thead>
+    <tbody class="divide-y divide-slate-200/70">
+    {% for c in campaigns %}{% set s = summaries[c.id] %}
+      <tr>
+        <td><a href="/campaigns/{{ c.id }}" class="font-medium text-slate-900">{{ c.name }}</a><div class="text-xs text-slate-500">{{ c.positions | length }} position{{ '' if c.positions|length == 1 else 's' }} · {{ s.threads }} thread{{ '' if s.threads == 1 else 's' }}</div></td>
+        <td><span class="{{ c.status | badge }}">{{ c.status }}</span>{% if c.automation_enabled %}<div class="mt-1 text-xs text-violet-700">automated</div>{% endif %}{% if c.paused_reason %}<p class="mt-1 max-w-xs text-xs text-amber-800">{{ c.paused_reason }}</p>{% endif %}</td>
+        <td class="hidden text-xs md:table-cell">{% if c.schedule_kind == "once" %}One-time{% else %}Every {{ c.interval_days }} day{{ '' if c.interval_days == 1 else 's' }} · up to {{ c.max_attempts }} emails{% endif %}<br>max {{ c.max_per_day }}/day</td>
+        <td class="text-xs">{{ s.sent }} sent · {{ s.pending }} unsent<br>{{ s.replied }} replied{% if s.stopped %} · {{ s.stopped }} stopped{% endif %}</td>
+        <td class="hidden text-xs text-slate-500 lg:table-cell">{{ c.last_run_at | localdt if c.last_run_at else "—" }}<br>{{ c.last_run_note }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+{{ empty("No campaigns here", "Start an HR outreach: enter a company, an HR email and one or more positions.", "/outreach", "New HR outreach", "repeat") }}
+{% endif %}
+{% endblock %}

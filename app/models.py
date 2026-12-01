@@ -568,7 +568,9 @@ class OutreachCampaign(Base, TimestampMixin):
     positions: Mapped[list[CampaignPosition]] = relationship(
         back_populates="campaign", cascade="all, delete-orphan", order_by="CampaignPosition.sort_order"
     )
-    targets: Mapped[list[CampaignTarget]] = relationship(back_populates="campaign", cascade="all, delete-orphan", order_by="CampaignTarget.id")
+    targets: Mapped[list[CampaignTarget]] = relationship(
+        back_populates="campaign", cascade="all, delete-orphan", order_by="CampaignTarget.id"
+    )
 
     __table_args__ = (
         CheckConstraint("interval_days BETWEEN 1 AND 7", name="ck_campaign_interval"),

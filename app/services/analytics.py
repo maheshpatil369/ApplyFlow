@@ -142,7 +142,9 @@ def dashboard(db: Session, weeks: int = 8) -> dict[str, Any]:
     denom = initial_sent - bounced
 
     campaigns = []
-    for c in db.scalars(select(OutreachCampaign).where(OutreachCampaign.status != "cancelled").order_by(OutreachCampaign.updated_at.desc()).limit(8)).all():
+    for c in db.scalars(
+        select(OutreachCampaign).where(OutreachCampaign.status != "cancelled").order_by(OutreachCampaign.updated_at.desc()).limit(8)
+    ).all():
         drafts = [d for t in c.targets for d in t.drafts]
         sent = sum(1 for d in drafts if d.status == "sent")
         threads_sent = sum(1 for t in c.targets if any(d.status == "sent" for d in t.drafts))
@@ -163,7 +165,11 @@ def dashboard(db: Session, weeks: int = 8) -> dict[str, Any]:
         "contacts": count(select(func.count(Contact.id)).where(or_contacts_used())),
         "jobs": count(select(func.count(JobPosting.id)).where(JobPosting.status.in_(("New", "Reviewed", "Saved", "Applied")))),
         "emails_sent": count(select(func.count(EmailDraft.id)).where(EmailDraft.status == "sent")),
-        "campaigns_active": count(select(func.count(OutreachCampaign.id)).where(OutreachCampaign.status == "active", OutreachCampaign.automation_enabled.is_(True))),
+        "campaigns_active": count(
+            select(func.count(OutreachCampaign.id)).where(
+                OutreachCampaign.status == "active", OutreachCampaign.automation_enabled.is_(True)
+            )
+        ),
         "campaigns_review": count(select(func.count(OutreachCampaign.id)).where(OutreachCampaign.status == "draft")),
         "followups_pending": count(
             select(func.count(EmailDraft.id)).where(EmailDraft.kind == "followup", EmailDraft.status.in_(("draft", "failed", "unknown")))
@@ -181,7 +187,9 @@ def dashboard(db: Session, weeks: int = 8) -> dict[str, Any]:
         "cards": cards,
         "labels": labels,
         "email_chart": grouped_bars(labels, [("Emails sent", "fill-chart-1", sent_w), ("Replies", "fill-chart-2", reply_w)]),
-        "app_chart": grouped_bars(labels, [("Applied on portal", "fill-chart-1", applied), ("Email applications", "fill-chart-2", outreach_started)]),
+        "app_chart": grouped_bars(
+            labels, [("Applied on portal", "fill-chart-1", applied), ("Email applications", "fill-chart-2", outreach_started)]
+        ),
         "table": list(zip(labels, sent_w, reply_w, applied, outreach_started, strict=True)),
         "reply_rate": round(100 * replies / denom, 1) if denom > 0 else None,
         "reply_num": replies,

@@ -1,0 +1,5 @@
+<nav class="tabs mb-4" aria-label="Follow-up views">
+  <a href="/followups" class="tab {% if tab == 'manager' %}active{% endif %}">Create follow-ups</a>
+  {% for k, label in [("pending", "Pending review"), ("scheduled", "Scheduled"), ("overdue", "Overdue"), ("sent", "Sent")] %}
+  <a href="/followups?tab={{ k }}" class="tab {% if tab == k %}active{% endif %}">{{ label }} <span class="ml-1 text-xs text-slate-400">{{ tab_counts.get(k, 0) }}</span></a>{% endfor %}
+</nav>

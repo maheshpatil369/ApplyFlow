@@ -121,7 +121,9 @@ async def settings_automation(request: Request, db: Session = Depends(get_db)) -
         from app.models import OutreachCampaign
         from app.services.campaigns import pause
 
-        for c in db.scalars(select(OutreachCampaign).where(OutreachCampaign.status == "active", OutreachCampaign.automation_enabled.is_(True))).all():
+        for c in db.scalars(
+            select(OutreachCampaign).where(OutreachCampaign.status == "active", OutreachCampaign.automation_enabled.is_(True))
+        ).all():
             pause(db, c, "Paused: campaign automation was turned off in Settings", actor=actor)
         msg = "Campaign automation disabled; active campaigns were paused."
     elif action == "emergency_stop":
@@ -135,7 +137,9 @@ async def settings_automation(request: Request, db: Session = Depends(get_db)) -
     audit(db, f"automation.{action}", actor=actor, ip=ip)
     db.commit()
     flash(request, msg, "warning" if action == "emergency_stop" else "success")
-    return redirect(str(form.get("back") or "/settings#automation") if str(form.get("back", "")).startswith("/") else "/settings#automation")
+    return redirect(
+        str(form.get("back") or "/settings#automation") if str(form.get("back", "")).startswith("/") else "/settings#automation"
+    )
 
 
 @router.post("/settings/password")

@@ -41,7 +41,9 @@ missing, the whole sentence is left out and the preview tells you which. `{relev
 appear in both the job and your resume or profile. Use *Render preview* to test a template against your profile.
 
 ## 5. Follow-ups
-**Follow-up Manager**: pick an interval (1, 2, 3, 5 or 7 days, or a custom value up to 7) and filter by *sent X days ago*,
+**Follow-ups** has tabs: *Create follow-ups* (below), *Pending review*, *Scheduled* (campaign follow-ups), *Overdue* and
+*Sent* — each with company/position filters, links to the original conversation, edit, change date, pause and stop.
+**Create follow-ups**: pick an interval (1, 2, 3, 5 or 7 days, or a custom value up to 7) and filter by *sent X days ago*,
 date range, company, title, recipient, resume or status. Eligible rows can be selected. **Create follow-up drafts**
 makes one threaded “Re:” draft per application, and each one is reviewed and approved individually in the Sending Queue.
 Applications with a reply, bounce, do-not-contact flag or invalid address, or that you marked *No follow-up*, *Replied*
@@ -70,3 +72,39 @@ application, and resume usage by role.
 ## 9. Keyboard and mobile
 Everything is reachable with Tab and Enter. Focus rings are visible, and Esc closes the mobile menu. On phones,
 open the menu with the ☰ button.
+
+## 10. Company Research
+**Company Research → Research** with a website such as `abctech.com`. ApplyFlow reads the company's homepage and careers
+page and, if it uses Greenhouse, Lever, Ashby or SmartRecruiters, lists its openings from the official API. The profile
+shows the overview (each value from the official site, otherwise “Not found”), the careers page, every opening with its
+department, location, work mode, experience, skills, posting date and **application URL**, ranked by **match** (open
+“Why this match?”). Buttons: *Apply on official site*, *Description*, *Create email draft*, *Add best matches to an
+outreach campaign*. Set a status (Researching → Suitable → Contacted → Applied → Replied → Interview → Rejected /
+No response / Closed). Know their board but it wasn't detected? Enter it under *Edit details* and research again.
+
+## 11. HR Outreach
+1. **HR Outreach**: company name and/or website, one or more HR emails, how you got the address (required), and one or
+   more positions (*Add position*, or tick openings found at the company). Optionally a custom note (inserted as written)
+   and the follow-up schedule (default: every 2 days, up to 3 emails per thread, max 3 per day).
+2. *Generate emails for review* creates one thread per position × recipient. Previous emails to an address are shown as
+   you type it; duplicates need *Create anyway*.
+3. On the campaign page check each position's **resume** (change it → its emails are regenerated), each email (*Edit*,
+   *Regenerate*, *Preview*), and optionally *Send test copies to me*.
+4. Tick the confirmation and **Approve**, **Approve & send first emails now**, or **Approve & set up automation…**
+
+## 12. Campaign Automation (optional)
+Enable it once in **Settings → Campaign automation** (acknowledgement required). Then *Activate automated schedule…*
+shows exactly which emails, attachments and times will be used; tick and activate. Automated sending happens only in
+**Live** mode. Each thread stops on a reply (and, by default, pauses that recipient's other positions), an opt-out, a
+hard bounce, a do-not-contact/invalid flag or when its emails are used up; campaigns pause if Gmail authorization
+expires. Limits defer sending to the next day. Pause/resume/cancel a campaign, or pause/postpone/stop one thread.
+**Emergency stop** (Settings or Campaigns page) halts all automated sending immediately.
+
+## 13. Email Tracking
+**Email Tracking** lists every email with one status (hover a status for its meaning) and filters for company, HR email,
+position, status, dates, resume and campaign. Click an email for its timeline (approved, accepted by Gmail, follow-up
+scheduled, reply, campaign stopped…). “Delivered” is only shown when a reply or auto-reply proves it; opens are not tracked.
+The other tabs keep the inbound classification (with manual correction), the send log and the approval audit.
+
+## 14. Theme
+The ◐ button in the top bar cycles **System → Light → Dark**; *System* follows your device setting.

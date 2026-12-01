@@ -7,10 +7,12 @@
   <div class="min-w-0">
     <div class="flex flex-wrap items-center gap-2"><span class="{{ job.status | badge }}">{{ job.status }}</span>{% if job.fresher_eligible %}<span class="badge-green">Fresher-friendly</span>{% endif %}{% if job.origin == 'demo' %}<span class="badge-amber">Example data</span>{% endif %}</div>
     <h1 class="mt-2">{{ job.title }}</h1>
-    <p class="mt-1 text-sm text-slate-600">{{ job.company }} · {{ job.location | nl }}{% if job.work_mode %} · <span class="capitalize">{{ job.work_mode }}</span>{% endif %}</p>
+    <p class="mt-1 text-sm text-slate-600">{% if job.company_id %}<a href="/companies/{{ job.company_id }}">{{ job.company }}</a>{% else %}{{ job.company }}{% endif %}{% if job.department %} · {{ job.department }}{% endif %} · {{ job.location | nl }}{% if job.work_mode %} · <span class="capitalize">{{ job.work_mode }}</span>{% endif %}</p>
+    <p class="mt-1 truncate text-xs text-slate-500">Application URL: <a href="{{ job.apply_url or job.job_url }}" target="_blank" rel="noopener noreferrer">{{ job.apply_url or job.job_url }}</a></p>
   </div>
   <div class="flex flex-wrap gap-2">
     <a class="btn-primary" href="/jobs/{{ job.id }}/open" target="_blank" rel="noopener noreferrer">{{ icon("external", "h-4 w-4") }} Open official application</a>
+    <a class="btn-secondary" href="/outreach?job_id={{ job.id }}{% if job.company_id %}&amp;company_id={{ job.company_id }}{% endif %}">{{ icon("target", "h-4 w-4") }} Add to HR outreach</a>
     {% for st, label in [("Saved", "Save"), ("Not Relevant", "Not relevant")] if job.status != st %}
     <form method="post" action="/jobs/{{ job.id }}/status"><input type="hidden" name="csrf_token" value="{{ csrf }}"><input type="hidden" name="status" value="{{ st }}"><button class="btn-secondary">{{ label }}</button></form>
     {% endfor %}

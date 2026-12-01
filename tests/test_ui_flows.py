@@ -50,21 +50,27 @@ def test_pages_render(auth_client, path: str) -> None:  # type: ignore[no-untype
 
 def test_navigation_has_all_sections(auth_client) -> None:  # type: ignore[no-untyped-def]
     html = auth_client.get("/").text
-    for label in [
-        "Overview",
-        "Job Discovery",
-        "Job Applications",
-        "Contact Import",
-        "Resume Library",
-        "Email Studio",
-        "Sending Queue",
-        "Follow-up Manager",
-        "Tracking &amp; History",
-        "Analytics",
-        "Sources",
-        "Settings &amp; Security",
+    # the 12 requested sections, plus the pre-existing pages kept under "More"
+    for label, href in [
+        ("Dashboard", "/"),
+        ("Job Discovery", "/jobs"),
+        ("Company Research", "/companies"),
+        ("HR Outreach", "/outreach"),
+        ("Email Studio", "/studio"),
+        ("Campaign Automation", "/campaigns"),
+        ("Email Tracking", "/tracking"),
+        ("Follow-ups", "/followups"),
+        ("Applications", "/applications"),
+        ("Resumes", "/resumes"),
+        ("Sources", "/sources"),
+        ("Settings &amp; Security", "/settings"),
+        ("Contacts &amp; Import", "/contacts"),
+        ("Sending Queue", "/queue"),
+        ("Analytics", "/analytics"),
     ]:
-        assert label in html
+        assert label in html, label
+        assert f'href="{href}"' in html, href
+        assert auth_client.get(href).status_code == 200, href
 
 
 def test_no_runtime_cdn_or_inline_scripts() -> None:

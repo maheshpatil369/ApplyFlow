@@ -521,7 +521,9 @@ def thread_headers(db: Session, draft: EmailDraft) -> tuple[str, str]:
         draft.thread_id = app.gmail_thread_id
     prior = db.scalars(
         select(EmailDraft.rfc822_message_id)
-        .where(EmailDraft.application_id == app.id, EmailDraft.status == "sent", EmailDraft.id != draft.id, EmailDraft.rfc822_message_id != "")
+        .where(
+            EmailDraft.application_id == app.id, EmailDraft.status == "sent", EmailDraft.id != draft.id, EmailDraft.rfc822_message_id != ""
+        )
         .order_by(EmailDraft.sent_at)
     ).all()
     chain = [m for m in dict.fromkeys([app.original_message_id, *prior]) if m]

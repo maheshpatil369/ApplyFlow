@@ -254,7 +254,9 @@ class SmartRecruitersAdapter(SourceAdapter):
                     experience_text=(item.get("experienceLevel") or {}).get("label", ""),
                     listing_url=listing_url,
                     detail_ref=item.get("ref") or "",
-                    extra={"department": (item.get("department") or {}).get("label", "") if isinstance(item.get("department"), dict) else ""},
+                    extra={
+                        "department": (item.get("department") or {}).get("label", "") if isinstance(item.get("department"), dict) else ""
+                    },
                 )
             )
         return out

@@ -20,6 +20,9 @@ reviewed draft, after an explicit approval tied to the exact content.
 | Misconfiguration | In production the app refuses to start without random secret and encryption keys, an https base URL and demo mode off; `/setup` requires `APPLYFLOW_SETUP_TOKEN`; API docs are disabled |
 | Email abuse | No bulk send; daily cap (≤ 50); re-contact cooldown; follow-up limit; suppression of DNC, bounced and invalid contacts; unverified (no provenance) addresses cannot be sent to; no tracking pixels; no evasion of Gmail limits |
 | Scraping abuse | Only documented APIs, feeds and JSON-LD; robots.txt enforced for crawl-type adapters; polite rate limits; no proxies, stealth headers or CAPTCHA bypassing |
+| SSRF (company research) | Domains are normalised (no IPs, `localhost`, `.local`, `.internal`); every request and every redirect hop must resolve only to public addresses on ports 80/443 with no credentials; the connected peer address is re-checked (DNS rebinding); 2 MB cap, 15 s timeout, robots.txt honoured; research is rate-limited (12 runs / 10 min) |
+| Automated sending | Off by default; needs the global opt-in (with acknowledgement), campaign approval bound to each email's SHA-256, explicit activation after a summary, and Live mode. Editing an approved email pauses the campaign. Global emergency stop. Caps per campaign and per day; DB lease = one scheduler; atomic per-email claim; ambiguous results are reconciled against Gmail Sent before any retry and never blindly re-sent |
+| Recipient provenance | Typed HR addresses are stored with your provenance note/URL; suppressed (do-not-contact, bounced, invalid) addresses are refused; duplicate outreach requires explicit confirmation |
 
 Security headers on every response: `Content-Security-Policy`, `X-Content-Type-Options: nosniff`,
 `X-Frame-Options: DENY`, `Referrer-Policy: same-origin`, `Permissions-Policy`, `Cross-Origin-Opener-Policy`,
@@ -50,6 +53,8 @@ See `.gitignore`.
   (your login is kept).
 - Deleting a resume removes its file. Disconnecting Gmail revokes the token at Google and wipes it locally.
 - The audit log records logins, approvals, sends, settings and data operations, without secrets.
+- Company research only reads the company's own public pages and official job-board APIs; it never collects personal
+  email addresses.
 
 ## Reporting
 

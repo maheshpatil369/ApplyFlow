@@ -89,9 +89,10 @@ def email_status(d: EmailDraft, inbound_by_app: dict[int, list[InboundMessage]])
     # sent
     after = [m for m in inbound_by_app.get(app.id, []) if d.sent_at and m.received_at and m.received_at >= d.sent_at]
     labels = {m.classification for m in after}
-    if "hard_bounce" in labels:
+    if "hard_bounce" in labels or (app.bounced_at and d.sent_at and app.bounced_at >= d.sent_at):
         return "hard bounced"
-    if labels & {"reply", "opt_out"}:
+    # a reply recorded by sync or marked by you on the application (e.g. the recruiter phoned or replied elsewhere)
+    if labels & {"reply", "opt_out"} or (app.replied_at and d.sent_at and app.replied_at >= d.sent_at):
         return "replied"
     if "soft_bounce" in labels:
         return "soft bounced"
@@ -106,7 +107,9 @@ def email_rows(db: Session, f: dict[str, str], limit: int = 500) -> list[EmailRo
     stmt = select(EmailDraft).join(Application, Application.id == EmailDraft.application_id)
     if f.get("company"):
         like = f"%{f['company'][:100]}%"
-        stmt = stmt.outerjoin(Company, Company.id == Application.company_id).where(or_(Application.company.ilike(like), Company.name.ilike(like)))
+        stmt = stmt.outerjoin(Company, Company.id == Application.company_id).where(
+            or_(Application.company.ilike(like), Company.name.ilike(like))
+        )
     if f.get("email"):
         stmt = stmt.where(EmailDraft.to_email.ilike(f"%{f['email'][:100]}%"))
     if f.get("position"):
@@ -114,7 +117,9 @@ def email_rows(db: Session, f: dict[str, str], limit: int = 500) -> list[EmailRo
     if f.get("resume", "").isdigit():
         stmt = stmt.where(EmailDraft.resume_id == int(f["resume"]))
     if f.get("campaign", "").isdigit():
-        stmt = stmt.where(EmailDraft.campaign_target_id.in_(select(CampaignTarget.id).where(CampaignTarget.campaign_id == int(f["campaign"]))))
+        stmt = stmt.where(
+            EmailDraft.campaign_target_id.in_(select(CampaignTarget.id).where(CampaignTarget.campaign_id == int(f["campaign"])))
+        )
     try:
         if f.get("from"):
             stmt = stmt.where(EmailDraft.updated_at >= local_day_bounds_utc(date.fromisoformat(f["from"]))[0])
@@ -161,10 +166,22 @@ def email_timeline(db: Session, d: EmailDraft) -> list[tuple[datetime, str, str,
     for e in app.events:
         items.append((e.at, "event", e.kind.replace("_", " ").capitalize(), e.detail))
     for s in db.scalars(select(EmailSendEvent).where(EmailSendEvent.application_id == app.id)).all():
-        title = {"accepted": "Accepted by Gmail", "gmail_draft": "Gmail draft created", "test_accepted": "Test copy sent to yourself", "failed": "Gmail refused the email", "unknown": "Send result unknown"}.get(s.status, s.status)
-        detail = f"{s.subject} → {s.to_email}" + (f" · attachment {s.attachment_name}" if s.attachment_name else "") + (f" · {s.error}" if s.error else "")
+        title = {
+            "accepted": "Accepted by Gmail",
+            "gmail_draft": "Gmail draft created",
+            "test_accepted": "Test copy sent to yourself",
+            "failed": "Gmail refused the email",
+            "unknown": "Send result unknown",
+        }.get(s.status, s.status)
+        detail = (
+            f"{s.subject} → {s.to_email}"
+            + (f" · attachment {s.attachment_name}" if s.attachment_name else "")
+            + (f" · {s.error}" if s.error else "")
+        )
         items.append((s.created_at, "send", title, detail))
     for m in db.scalars(select(InboundMessage).where(InboundMessage.application_id == app.id)).all():
-        items.append((m.received_at or m.created_at, "inbound", m.classification.replace("_", " ").capitalize(), f"{m.from_address}: {m.subject}"))
+        items.append(
+            (m.received_at or m.created_at, "inbound", m.classification.replace("_", " ").capitalize(), f"{m.from_address}: {m.subject}")
+        )
     items.sort(key=lambda x: x[0])
     return items

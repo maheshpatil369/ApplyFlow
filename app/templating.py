@@ -124,7 +124,6 @@ STATUS_STYLES = {
     "Researching": "badge-blue",
     "Suitable": "badge-green",
     "Contacted": "badge-blue",
-    "Applied": "badge-green",
     "Replied": "badge-violet",
     "Interview": "badge-violet",
     "Rejected": "badge-red",
@@ -175,7 +174,8 @@ HELP: dict[str, tuple[str, str]] = {
         "Drafted: written, not approved. Scheduled: approved in an active campaign, waiting for its time. Sending: being handed to Gmail. "
         "Sent: Gmail accepted it — this is not proof it reached the inbox. Delivered: shown only with evidence (a reply or "
         "automatic reply came back). Replied: a person answered in the thread. Hard bounce: permanent failure (address doesn't exist). "
-        "Soft bounce: temporary problem; nothing is stopped. Failed: Gmail refused it. Follow-up due: a follow-up is ready. Cancelled: you stopped it.\n\n"
+        "Soft bounce: temporary problem; nothing is stopped. Failed: Gmail refused it. Follow-up due: a follow-up is ready. "
+        "Cancelled: you stopped it.\n\n"
         "Opens are not tracked: tracking pixels are unreliable and intrusive.",
     ),
     "careers": (

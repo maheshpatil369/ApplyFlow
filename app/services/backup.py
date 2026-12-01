@@ -166,12 +166,12 @@ def _reset_sequences(db: Session, tables: list[Any]) -> None:
 
 def wipe(db: Session, scope: str) -> None:
     """Data deletion controls. scope: jobs | contacts | everything (keeps login account)."""
-    from app.models import Contact, EmailDraft, ImportBatch, JobPosting
+    from app.models import CampaignTarget, Contact, EmailDraft, ImportBatch, JobPosting
 
     if scope == "jobs":
         db.execute(delete(JobPosting).where(~JobPosting.applications.any()))
     elif scope == "contacts":
-        used = select(EmailDraft.contact_id)
+        used = select(EmailDraft.contact_id).union(select(CampaignTarget.contact_id))
         db.execute(delete(Contact).where(Contact.id.not_in(used)))
         db.execute(delete(ImportBatch))
     elif scope == "everything":

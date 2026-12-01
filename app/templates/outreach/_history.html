@@ -1,0 +1,12 @@
+{% for email, contact, drafts, targets in rows %}
+<div class="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs">
+  {% if contact is none %}<p><strong>{{ email }}</strong> — new contact, no previous emails.</p>
+  {% else %}
+    <p><strong>{{ email }}</strong>{% if contact.company %} · {{ contact.company }}{% endif %}
+      {% if contact.do_not_contact %}<span class="badge-red">do not contact</span>{% endif %}{% if contact.hard_bounced %}<span class="badge-red">bounced</span>{% endif %}{% if contact.invalid %}<span class="badge-red">invalid</span>{% endif %}</p>
+    {% if drafts %}<ul class="mt-1 space-y-0.5">{% for d in drafts[:5] %}<li><span class="{{ d.status | badge }}">{{ d.status.replace('_', ' ') }}</span> {{ d.application.job_title }} — {{ (d.sent_at or d.updated_at) | localdate }}</li>{% endfor %}</ul>
+    {% else %}<p class="mt-1 text-slate-500">Known contact; no emails yet.</p>{% endif %}
+    {% for t in targets[:3] %}<p class="mt-0.5 text-slate-500">Campaign #{{ t.campaign_id }}: {{ t.position.title }} ({{ t.status }})</p>{% endfor %}
+  {% endif %}
+</div>
+{% endfor %}

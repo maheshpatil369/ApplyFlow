@@ -13,8 +13,8 @@ from pathlib import Path
 from typing import Any
 
 from sqlalchemy import MetaData, func, inspect, select, text, tuple_
-from sqlalchemy.engine import Engine
 from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.engine import Engine
 
 from app import models as _models  # noqa: F401
 from app.db import Base
@@ -82,12 +82,11 @@ def _backup_sqlite(source_path: Path) -> Path:
     backup_dir.mkdir(parents=True, exist_ok=True)
     backup_path = backup_dir / f"applyflow-pre-postgres-{stamp}.db"
     try:
-        with sqlite3.connect(f"file:{source_path.resolve()}?mode=ro", uri=True) as source_conn:
-            with sqlite3.connect(backup_path) as backup_conn:
-                source_conn.backup(backup_conn)
-                check = backup_conn.execute("PRAGMA integrity_check").fetchone()
-                if not check or check[0] != "ok":
-                    raise DataMigrationError("SQLite backup integrity check failed; PostgreSQL was not changed.")
+        with sqlite3.connect(f"file:{source_path.resolve()}?mode=ro", uri=True) as source_conn, sqlite3.connect(backup_path) as backup_conn:
+            source_conn.backup(backup_conn)
+            check = backup_conn.execute("PRAGMA integrity_check").fetchone()
+            if not check or check[0] != "ok":
+                raise DataMigrationError("SQLite backup integrity check failed; PostgreSQL was not changed.")
         backup_path.chmod(0o600)
     except Exception:
         backup_path.unlink(missing_ok=True)
@@ -102,10 +101,7 @@ def _rows_match(table: Any, source_rows: list[dict[str, Any]], target_conn: Any)
     if len(pk_columns) == 1:
         pk = pk_columns[0]
         keys = [row[pk.name] for row in source_rows]
-        found = {
-            row[pk.name]: dict(row._mapping)
-            for row in target_conn.execute(select(table).where(pk.in_(keys)))
-        }
+        found = {row[pk.name]: dict(row._mapping) for row in target_conn.execute(select(table).where(pk.in_(keys)))}
     else:
         key_tuples = [tuple(row[col.name] for col in pk_columns) for row in source_rows]
         found = {
@@ -123,7 +119,9 @@ def _reset_postgres_sequences(conn: Any, table: Any) -> None:
     if len(table.primary_key.columns) != 1:
         return
     pk = next(iter(table.primary_key.columns))
-    sequence = conn.scalar(text("SELECT pg_get_serial_sequence(:table_name, :column_name)"), {"table_name": table.name, "column_name": pk.name})
+    sequence = conn.scalar(
+        text("SELECT pg_get_serial_sequence(:table_name, :column_name)"), {"table_name": table.name, "column_name": pk.name}
+    )
     if not sequence:
         return
     maximum = conn.scalar(select(func.max(pk)).select_from(table))
@@ -162,4 +160,3 @@ def migrate_sqlite_to_postgres(source: Engine, target: Engine, source_path: Path
     except Exception as exc:
         raise DataMigrationError(f"Migration failed ({type(exc).__name__}); PostgreSQL transaction rolled back.") from None
     return backup_path, copied
-

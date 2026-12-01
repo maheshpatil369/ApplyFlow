@@ -38,7 +38,8 @@ LABELS = {
     "role": "Role match",
 }
 _PROJECT_HEAD = re.compile(
-    r"^\s*(projects?|academic projects|personal projects|key projects|experience|work experience|internships?|professional experience)\s*:?\s*$",
+    r"^\s*(projects?|academic projects|personal projects|key projects|experience|work experience|internships?|"
+    r"professional experience)\s*:?\s*$",
     re.I,
 )
 _ANY_HEAD = re.compile(
@@ -75,16 +76,24 @@ class RoleMatch:
     resume: dict[str, Any] = field(default_factory=dict)
     rank: str = ""
 
+    @property
+    def limited(self) -> bool:
+        """Only the role component had data (e.g. a typed title with no description): no meaningful overall score."""
+        return all(c.percent is None for c in self.components if c.key != "role")
+
     def as_dict(self) -> dict[str, Any]:
         return {
             "title": self.title,
             "overall": self.overall,
             "job_id": self.job_id,
-            "components": [{"key": c.key, "label": c.label, "percent": c.percent, "weight": c.weight, "detail": c.detail} for c in self.components],
+            "components": [
+                {"key": c.key, "label": c.label, "percent": c.percent, "weight": c.weight, "detail": c.detail} for c in self.components
+            ],
             "matched_skills": self.matched_skills,
             "missing_skills": self.missing_skills,
             "resume": self.resume,
             "rank": self.rank,
+            "limited": self.limited,
         }
 
     def explanation(self) -> str:
@@ -160,16 +169,30 @@ def match_job(
     missing = [s for s in wanted if s not in matched]
     comps: list[Component] = []
     if wanted:
-        comps.append(Component("skills", round(100 * len(matched) / len(wanted)), f"{len(matched)} of {len(wanted)} required skills: {', '.join(matched) or 'none'}"))
+        comps.append(
+            Component(
+                "skills",
+                round(100 * len(matched) / len(wanted)),
+                f"{len(matched)} of {len(wanted)} required skills: {', '.join(matched) or 'none'}",
+            )
+        )
     else:
         comps.append(Component("skills", None, "The opening lists no recognised skills"))
     comps.append(_experience(job, facts, profile))
     projects = "\n".join(project_text(r) for r in active)
     if wanted and projects.strip():
         hits = [s for s in wanted if skill_in_text(s, projects)]
-        comps.append(Component("projects", round(100 * len(hits) / len(wanted)), f"Your projects/experience use {', '.join(hits) or 'none of the required skills'}"))
+        comps.append(
+            Component(
+                "projects",
+                round(100 * len(hits) / len(wanted)),
+                f"Your projects/experience use {', '.join(hits) or 'none of the required skills'}",
+            )
+        )
     else:
-        comps.append(Component("projects", None, "No project section found in your resumes" if wanted else "No skills to compare with your projects"))
+        comps.append(
+            Component("projects", None, "No project section found in your resumes" if wanted else "No skills to compare with your projects")
+        )
     if facts is not None:
         pts, detail, excluded = _location(facts, Preferences.from_profile(profile))
         comps.append(Component("location", 0 if excluded else round(100 * pts / 15), detail))
@@ -200,7 +223,13 @@ def match_job(
 def rank(matches: list[RoleMatch]) -> list[RoleMatch]:
     ordered = sorted(matches, key=lambda m: (-m.overall, m.title))
     for i, m in enumerate(ordered):
-        m.rank = "Best match" if i == 0 and m.overall >= 50 else "Second best" if i == 1 and m.overall >= 50 else ("Relevant" if m.overall >= 50 else "Weak match")
+        m.rank = (
+            "Best match"
+            if i == 0 and m.overall >= 50
+            else "Second best"
+            if i == 1 and m.overall >= 50
+            else ("Relevant" if m.overall >= 50 else "Weak match")
+        )
     return ordered
 
 

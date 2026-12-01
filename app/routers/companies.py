@@ -57,22 +57,28 @@ def _stats(db: Session, company_ids: list[int]) -> dict[int, dict[str, int]]:
         .where(JobPosting.company_id.in_(company_ids), JobPosting.status.not_in(("Expired", "Duplicate")))
         .group_by(JobPosting.company_id)
     ):
-        out[cid]["jobs"] = n
-    for cid, n in db.execute(select(Contact.company_id, func.count(Contact.id)).where(Contact.company_id.in_(company_ids)).group_by(Contact.company_id)):
-        out[cid]["contacts"] = n
+        if cid is not None:
+            out[cid]["jobs"] = n
+    for cid, n in db.execute(
+        select(Contact.company_id, func.count(Contact.id)).where(Contact.company_id.in_(company_ids)).group_by(Contact.company_id)
+    ):
+        if cid is not None:
+            out[cid]["contacts"] = n
     for cid, n in db.execute(
         select(Application.company_id, func.count(EmailDraft.id))
         .join(EmailDraft, EmailDraft.application_id == Application.id)
         .where(Application.company_id.in_(company_ids), EmailDraft.status == "sent")
         .group_by(Application.company_id)
     ):
-        out[cid]["sent"] = n
+        if cid is not None:
+            out[cid]["sent"] = n
     for cid, n in db.execute(
         select(Application.company_id, func.count(Application.id))
         .where(Application.company_id.in_(company_ids), Application.replied_at.is_not(None))
         .group_by(Application.company_id)
     ):
-        out[cid]["replies"] = n
+        if cid is not None:
+            out[cid]["replies"] = n
     return out
 
 
@@ -89,7 +95,14 @@ def company_list(request: Request, q: str = "", status: str = "", db: Session = 
         request,
         db,
         "companies/list.html",
-        {"companies": companies, "stats": _stats(db, [c.id for c in companies]), "q": q, "status": status, "statuses": COMPANY_STATUSES, "nav": "companies"},
+        {
+            "companies": companies,
+            "stats": _stats(db, [c.id for c in companies]),
+            "q": q,
+            "status": status,
+            "statuses": COMPANY_STATUSES,
+            "nav": "companies",
+        },
     )
 
 
@@ -131,7 +144,11 @@ async def _do_research(request: Request, db: Session, company: Company, follow_b
         flash(request, f"Could not read {company.domain}: {company.research_error or 'no response'}", "error")
     else:
         jobs = f"{report.jobs_found} opening(s) found ({report.jobs_new} new)" if report.jobs_found else "no published openings found"
-        flash(request, f"Research finished: {len(report.pages_read)} official page(s) read, {jobs}.", "success" if not report.errors else "warning")
+        flash(
+            request,
+            f"Research finished: {len(report.pages_read)} official page(s) read, {jobs}.",
+            "success" if not report.errors else "warning",
+        )
         for e in report.errors[:2]:
             flash(request, e, "warning")
     return redirect(f"/companies/{company.id}")
@@ -156,15 +173,34 @@ def company_detail(cid: int, request: Request, db: Session = Depends(get_db)) ->
     app_ids = [a.id for a in apps] or [0]
     contacts = db.scalars(select(Contact).where(Contact.company_id == company.id).order_by(Contact.email)).all()
     drafts = db.scalars(select(EmailDraft).where(EmailDraft.application_id.in_(app_ids)).order_by(EmailDraft.updated_at.desc())).all()
-    inbound = db.scalars(select(InboundMessage).where(InboundMessage.application_id.in_(app_ids)).order_by(InboundMessage.received_at.desc())).all()
+    inbound = db.scalars(
+        select(InboundMessage).where(InboundMessage.application_id.in_(app_ids)).order_by(InboundMessage.received_at.desc())
+    ).all()
     followups = db.scalars(select(FollowUp).where(FollowUp.application_id.in_(app_ids))).all()
-    campaigns = db.scalars(select(OutreachCampaign).where(OutreachCampaign.company_id == company.id).order_by(OutreachCampaign.created_at.desc())).all()
-    events = list(db.scalars(select(ApplicationEvent).where(ApplicationEvent.application_id.in_(app_ids)).order_by(ApplicationEvent.at.desc()).limit(60)).all())
+    campaigns = db.scalars(
+        select(OutreachCampaign).where(OutreachCampaign.company_id == company.id).order_by(OutreachCampaign.created_at.desc())
+    ).all()
+    events = list(
+        db.scalars(
+            select(ApplicationEvent).where(ApplicationEvent.application_id.in_(app_ids)).order_by(ApplicationEvent.at.desc()).limit(60)
+        ).all()
+    )
     audits = db.scalars(
-        select(AuditLog).where(AuditLog.entity_type == "company", AuditLog.entity_id == str(company.id)).order_by(AuditLog.at.desc()).limit(20)
+        select(AuditLog)
+        .where(AuditLog.entity_type == "company", AuditLog.entity_id == str(company.id))
+        .order_by(AuditLog.at.desc())
+        .limit(20)
     ).all()
     timeline = sorted(
-        [(e.at, e.kind.replace("_", " ").capitalize(), f"{e.application.job_title}: {e.detail}" if e.application else e.detail, e.application_id) for e in events]
+        [
+            (
+                e.at,
+                e.kind.replace("_", " ").capitalize(),
+                f"{e.application.job_title}: {e.detail}" if e.application else e.detail,
+                e.application_id,
+            )
+            for e in events
+        ]
         + [(a.at, a.action.replace("company.", "Company ").replace("_", " ").capitalize(), "", None) for a in audits],
         key=lambda x: x[0],
         reverse=True,

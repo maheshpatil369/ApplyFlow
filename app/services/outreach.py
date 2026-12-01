@@ -208,14 +208,16 @@ def preflight(db: Session, data: OutreachInput) -> Preflight:
             pf.errors.append(f"{email} is marked invalid.")
         drafts = list(
             db.scalars(
-                select(EmailDraft).where(EmailDraft.contact_id == c.id, EmailDraft.status.not_in(("cancelled",))).order_by(EmailDraft.created_at.desc())
+                select(EmailDraft)
+                .where(EmailDraft.contact_id == c.id, EmailDraft.status.not_in(("cancelled",)))
+                .order_by(EmailDraft.created_at.desc())
             ).all()
         )
         if drafts:
             pf.history.append((c, drafts))
-        for t in db.scalars(select(CampaignTarget).where(CampaignTarget.contact_id == c.id, CampaignTarget.status != "cancelled")).all():
-            if t.position.title.lower() in (p.lower() for p in pf.positions):
-                pf.duplicate_campaigns.append(f"{email} — {t.position.title} (campaign #{t.campaign_id}, {t.status})")
+        for tgt in db.scalars(select(CampaignTarget).where(CampaignTarget.contact_id == c.id, CampaignTarget.status != "cancelled")).all():
+            if tgt.position.title.lower() in (p.lower() for p in pf.positions):
+                pf.duplicate_campaigns.append(f"{email} — {tgt.position.title} (campaign #{tgt.campaign_id}, {tgt.status})")
     if pf.duplicate_campaigns and not data.allow_duplicates:
         pf.errors.append(
             "You already have outreach for: " + "; ".join(pf.duplicate_campaigns[:6]) + ". Tick 'Create anyway' if this is intentional."
@@ -247,7 +249,12 @@ def internship_highlight(resume: Resume | None) -> str:
         return ""
     for raw in (resume.extracted_text or "").splitlines():
         line = nz.collapse_ws(raw.strip(" •-–*\t"))
-        if INTERN_LINE.search(line) and 10 <= len(line) <= 140 and not HEADING_ONLY.match(line) and not line.lower().startswith(("seeking", "looking for", "objective")):
+        if (
+            INTERN_LINE.search(line)
+            and 10 <= len(line) <= 140
+            and not HEADING_ONLY.match(line)
+            and not line.lower().startswith(("seeking", "looking for", "objective"))
+        ):
             return line
     return ""
 
@@ -498,7 +505,11 @@ def regenerate_draft(db: Session, draft: EmailDraft) -> EmailDraft:
         draft.attach_resume = rendered.resume_id is not None
         draft.resume_choice_required = rendered.requires_choice
         draft.resume_recommendation = rendered.recommendation
-    db.add(EmailDraftRevision(draft_id=draft.id, subject=draft.subject, body_text=draft.body_text, resume_id=draft.resume_id, reason="regenerated"))
+    db.add(
+        EmailDraftRevision(
+            draft_id=draft.id, subject=draft.subject, body_text=draft.body_text, resume_id=draft.resume_id, reason="regenerated"
+        )
+    )
     if draft.approved_content_hash:
         from app.services.campaigns import on_draft_changed
         from app.services.drafts import content_hash
@@ -533,14 +544,20 @@ def contact_history(db: Session, email: str) -> tuple[Contact | None, list[Email
     contact = db.scalar(select(Contact).where(Contact.email == email)) if eu.is_valid_email_syntax(email) else None
     if contact is None:
         return None, [], []
-    drafts = list(db.scalars(select(EmailDraft).where(EmailDraft.contact_id == contact.id).order_by(EmailDraft.created_at.desc()).limit(20)).all())
-    targets = list(db.scalars(select(CampaignTarget).where(CampaignTarget.contact_id == contact.id).order_by(CampaignTarget.id.desc()).limit(20)).all())
+    drafts = list(
+        db.scalars(select(EmailDraft).where(EmailDraft.contact_id == contact.id).order_by(EmailDraft.created_at.desc()).limit(20)).all()
+    )
+    targets = list(
+        db.scalars(select(CampaignTarget).where(CampaignTarget.contact_id == contact.id).order_by(CampaignTarget.id.desc()).limit(20)).all()
+    )
     return contact, drafts, targets
 
 
 def recently_contacted(db: Session, limit: int = 12) -> list[tuple[Contact, datetime | None, int]]:
     """Contacts you have emailed (or drafted to) most recently, with last sent time and email count."""
-    rows = db.scalars(select(EmailDraft).where(EmailDraft.status.in_(("sent", "gmail_draft", "draft"))).order_by(EmailDraft.updated_at.desc()).limit(300)).all()
+    rows = db.scalars(
+        select(EmailDraft).where(EmailDraft.status.in_(("sent", "gmail_draft", "draft"))).order_by(EmailDraft.updated_at.desc()).limit(300)
+    ).all()
     seen: dict[int, tuple[Contact, datetime | None, int]] = {}
     for d in rows:
         c, last, n = seen.get(d.contact_id, (d.contact, None, 0))

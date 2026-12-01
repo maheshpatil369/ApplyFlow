@@ -168,7 +168,12 @@ class SafeHttp:
                 body = b"".join(chunks)
                 encoding = resp.charset_encoding or "utf-8"
                 return (
-                    SafeResponse(url=url, status_code=resp.status_code, content_type=resp.headers.get("content-type", ""), text=body.decode(encoding, "replace")),
+                    SafeResponse(
+                        url=url,
+                        status_code=resp.status_code,
+                        content_type=resp.headers.get("content-type", ""),
+                        text=body.decode(encoding, "replace"),
+                    ),
                     "",
                 )
         except httpx.TimeoutException as exc:

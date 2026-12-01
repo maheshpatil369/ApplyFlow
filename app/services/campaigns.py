@@ -264,7 +264,9 @@ def activate(db: Session, campaign: OutreachCampaign, actor: str, ip: str = "") 
         _set_next(t)
         if t.application is not None and t.status == "active" and t.next_send_at:
             local = to_local(t.next_send_at)
-            add_event(db, t.application, "campaign_scheduled", f"Next email scheduled for {local:%d %b %Y, %H:%M}" if local else "Scheduled")
+            add_event(
+                db, t.application, "campaign_scheduled", f"Next email scheduled for {local:%d %b %Y, %H:%M}" if local else "Scheduled"
+            )
     audit(db, "campaign.activated", "campaign", campaign.id, actor=actor, ip=ip)
 
 
@@ -302,7 +304,16 @@ def cancel(db: Session, campaign: OutreachCampaign, actor: str = "owner") -> Non
     audit(db, "campaign.cancelled", "campaign", campaign.id, actor=actor)
 
 
-def update_schedule(db: Session, campaign: OutreachCampaign, *, schedule_kind: str, interval_days: int, start_at: datetime | None, max_attempts: int, max_per_day: int) -> None:
+def update_schedule(
+    db: Session,
+    campaign: OutreachCampaign,
+    *,
+    schedule_kind: str,
+    interval_days: int,
+    start_at: datetime | None,
+    max_attempts: int,
+    max_per_day: int,
+) -> None:
     from app.services.outreach import generate_target_drafts
 
     if any(d.status == "sent" for t in campaign.targets for d in t.drafts) and max_attempts < max(
@@ -378,7 +389,11 @@ def on_inbound_label(db: Session, app: Application, label: str) -> None:
                 if s.application is not None:
                     add_event(db, s.application, "campaign_paused", s.stop_reason)
         company = t.campaign.company
-        if label == "reply" and company is not None and company.status in ("Researching", "Suitable", "Contacted", "Applied", "No response"):
+        if (
+            label == "reply"
+            and company is not None
+            and company.status in ("Researching", "Suitable", "Contacted", "Applied", "No response")
+        ):
             company.status = "Replied"
     if label in ("opt_out", "hard_bounce") and app.contact_id:
         others = db.scalars(
@@ -389,7 +404,9 @@ def on_inbound_label(db: Session, app: Application, label: str) -> None:
 
 
 def pause_all_for_gmail_auth(db: Session, message: str) -> None:
-    for c in db.scalars(select(OutreachCampaign).where(OutreachCampaign.status == "active", OutreachCampaign.automation_enabled.is_(True))).all():
+    for c in db.scalars(
+        select(OutreachCampaign).where(OutreachCampaign.status == "active", OutreachCampaign.automation_enabled.is_(True))
+    ).all():
         pause(db, c, f"Paused automatically: {message}", actor="system")
 
 
@@ -579,7 +596,9 @@ def process_due(db: Session, gmail_factory: GmailFactory | None = None, now: dat
                     continue
                 sent_here += 1
                 report.sent += 1
-            campaign.last_run_note = (" ".join(dict.fromkeys(notes)) or (f"Sent {report.sent} email(s)" if report.sent else "Nothing due"))[:500]
+            campaign.last_run_note = (" ".join(dict.fromkeys(notes)) or (f"Sent {report.sent} email(s)" if report.sent else "Nothing due"))[
+                :500
+            ]
             _maybe_finish(db, campaign)
         db.commit()
         return report

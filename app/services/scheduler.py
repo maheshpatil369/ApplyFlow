@@ -59,10 +59,8 @@ def job_gmail_sync() -> None:
 
 
 def job_campaigns() -> None:
-    from app.services.campaigns import process_due
+    from app.services.campaigns import anything_due, process_due
     from app.services.drafts import recover_stale_sending
-
-    from app.services.campaigns import anything_due
 
     with SessionLocal() as db:
         recovered = recover_stale_sending(db)
@@ -74,7 +72,9 @@ def job_campaigns() -> None:
     with SessionLocal() as db:
         report = process_due(db)
         if report.sent or report.errors:
-            log.info("campaigns: sent %d, stopped %d, deferred %d, errors %d", report.sent, report.stopped, report.deferred, len(report.errors))
+            log.info(
+                "campaigns: sent %d, stopped %d, deferred %d, errors %d", report.sent, report.stopped, report.deferred, len(report.errors)
+            )
 
 
 def start() -> BackgroundScheduler | None:

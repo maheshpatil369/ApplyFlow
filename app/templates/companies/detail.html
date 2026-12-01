@@ -1,0 +1,159 @@
+{% extends "base.html" %}
+{% from "macros.html" import icon, empty, help, meter %}
+{% block title %}{{ c.name }}{% endblock %}
+{% block crumbs %}<a href="/companies">Company Research</a> / {{ c.name }}{% endblock %}
+{% block content %}
+{% set src = c.research_sources or {} %}
+<div class="page-head">
+  <div class="min-w-0">
+    <div class="flex flex-wrap items-center gap-2"><span class="{{ c.status | badge }}">{{ c.status }}</span>
+      {% if c.researched_at %}<span class="{{ c.research_status | badge }}">research {{ c.research_status.replace('_', ' ') }} · {{ c.researched_at | ago }}</span>{% endif %}</div>
+    <h1 class="mt-2">{{ c.name }}</h1>
+    <p class="page-sub">{% if c.website_url or c.domain %}<a href="{{ c.website_url or 'https://' ~ c.domain }}" target="_blank" rel="noopener noreferrer">{{ c.domain }} {{ icon("external", "inline h-3.5 w-3.5") }}</a>{% else %}No website recorded{% endif %}
+      {% if c.careers_url %} · <a href="{{ c.careers_url }}" target="_blank" rel="noopener noreferrer">Visit careers page {{ icon("external", "inline h-3.5 w-3.5") }}</a>{% endif %}</p>
+  </div>
+  <div class="flex flex-wrap gap-2">
+    <a href="/outreach?company_id={{ c.id }}" class="btn-primary">{{ icon("target", "h-4 w-4") }} New outreach</a>
+    {% if c.domain %}
+    <form method="post" action="/companies/{{ c.id }}/research" data-once><input type="hidden" name="csrf_token" value="{{ csrf }}"><input type="hidden" name="follow_board" value="1">
+      <button class="btn-secondary" data-busy="Researching…">{{ icon("refresh", "h-4 w-4") }} {{ "Research again" if c.researched_at else "Research now" }}</button></form>
+    {% endif %}
+  </div>
+</div>
+
+<div class="grid gap-6 lg:grid-cols-3">
+  <div class="space-y-6 lg:col-span-2">
+    <section class="card">
+      <div class="card-header"><h2>Company overview</h2><span class="text-xs text-slate-500">from the company's own website only</span></div>
+      <div class="card-body">
+        {% if c.research_status == "failed" %}<div class="alert-error mb-4">{{ icon("alert", "h-5 w-5 shrink-0") }}<div>{{ c.research_error or "The website could not be read." }}</div></div>{% endif %}
+        {% if not c.researched_at %}<p class="mb-4 text-sm text-slate-500">Not researched yet. {% if c.domain %}Use “Research now” to read the official website.{% else %}Add the company's website below to research it.{% endif %}</p>{% endif %}
+        <dl class="kv">
+          <dt>Description</dt><dd>{{ c.description or "Not found on official pages" }}</dd>
+          <dt>Industry</dt><dd>{{ c.industry or "Not stated on official pages" }}</dd>
+          <dt>Products &amp; services</dt><dd>{{ c.products or "Not found in the site navigation" }}</dd>
+          <dt>Technologies mentioned</dt><dd>{% if c.tech_focus %}<span class="flex flex-wrap gap-1">{% for t in c.tech_focus %}<span class="chip">{{ t }}</span>{% endfor %}</span>{% else %}None found{% endif %}</dd>
+          <dt>Company size</dt><dd>{{ c.company_size or "Not published on official pages" }}</dd>
+          <dt>Careers page</dt><dd>{% if c.careers_url %}<a href="{{ c.careers_url }}" target="_blank" rel="noopener noreferrer" class="break-all">{{ c.careers_url }}</a>{% else %}Not found{% endif %}</dd>
+          <dt>Job board</dt><dd>{% if c.ats_type %}{{ ats_labels.get(c.ats_type, c.ats_type) }} · <code>{{ c.ats_identifier }}</code>{% if c.ats_type not in supported_ats %} <span class="text-xs text-slate-500">(listed on its own page; not read automatically)</span>{% endif %}{% else %}None detected{% endif %}</dd>
+          {% if src.news_url %}<dt>News / blog</dt><dd><a href="{{ src.news_url }}" target="_blank" rel="noopener noreferrer" class="break-all">{{ src.news_url }}</a></dd>{% endif %}
+        </dl>
+        {% if c.additional_info %}<div class="mt-4 rounded-lg bg-slate-50 p-3 text-sm"><p class="label">Your notes about this company</p><p class="whitespace-pre-wrap">{{ c.additional_info }}</p></div>{% endif %}
+        {% if c.research_log %}
+        <details class="mt-4 text-xs"><summary class="text-brand-700">What was checked ({{ c.research_log | length }})</summary>
+          <ul class="mt-2 list-disc space-y-0.5 pl-4 text-slate-600">{% for l in c.research_log %}<li class="break-words">{{ l }}</li>{% endfor %}</ul></details>
+        {% endif %}
+      </div>
+    </section>
+
+    <section class="card" id="openings">
+      <div class="card-header"><h2>Available openings {{ help("careers") }}</h2><span class="text-xs text-slate-500">{{ matches | length }} open · ranked by match {{ help("role_matching") }}</span></div>
+      {% if matches %}
+      <ul class="divide-y divide-slate-200/70">
+        {% for m in matches %}{% set j = jobs_by_id[m.job_id] %}
+        <li class="px-4 py-4 sm:px-5">
+          <div class="flex flex-wrap items-start gap-3">
+            <span class="{{ m.overall | score_class }}" title="Overall match">{{ m.overall }}</span>
+            <div class="min-w-0 flex-1">
+              <div class="flex flex-wrap items-center gap-2"><a href="/jobs/{{ j.id }}" class="font-medium text-slate-900">{{ j.title }}</a>
+                {% if m.rank in ("Best match", "Second best") %}<span class="badge-green">{{ m.rank }}</span>{% endif %}
+                {% if j.status == "Not Relevant" %}<span class="badge-slate" title="{{ j.notes }}">outside your filters</span>{% endif %}</div>
+              <p class="text-xs text-slate-500">{{ j.department or "Department not listed" }} · {{ j.location | nl }}{% if j.work_mode %} · <span class="capitalize">{{ j.work_mode }}</span>{% endif %} · {{ j.experience_text or "Experience not listed" }}{% if j.posted_at %} · posted {{ j.posted_at | localdate }}{% endif %}</p>
+              {% if j.skills %}<div class="mt-1.5 flex flex-wrap gap-1">{% for s in j.skills[:8] %}<span class="{{ 'chip-ok' if s in m.matched_skills else 'chip' }}">{{ s }}</span>{% endfor %}</div>{% endif %}
+              <details class="mt-2 text-xs"><summary class="text-brand-700">Why this match?</summary>
+                <ul class="mt-2 space-y-1.5">{% for comp in m.components %}
+                  <li class="grid grid-cols-[9rem_3rem_1fr] items-center gap-2"><span class="text-slate-600">{{ comp.label }} <span class="text-slate-400">({{ comp.weight }}%)</span></span>
+                    <span class="font-medium tabular-nums">{{ comp.percent ~ '%' if comp.percent is not none else 'n/a' }}</span><span class="text-slate-500">{{ comp.detail }}</span></li>{% endfor %}</ul>
+                {% if m.resume.matches %}<p class="mt-2 text-slate-600">Best resume: <strong>{{ (m.resume.matches | first).label }}</strong> ({{ (m.resume.matches | first).score }}) — {{ m.resume.reason }}</p>{% endif %}
+              </details>
+            </div>
+            <div class="flex w-full flex-wrap gap-1.5 sm:w-auto">
+              <a href="/jobs/{{ j.id }}" class="btn-ghost btn-sm">Description</a>
+              <a href="/jobs/{{ j.id }}/open" class="btn-secondary btn-sm" target="_blank" rel="noopener noreferrer" title="{{ j.apply_url or j.job_url }}">Apply on official site ↗</a>
+              <a href="/outreach?company_id={{ c.id }}&amp;job_id={{ j.id }}" class="btn-secondary btn-sm">Create email draft</a>
+            </div>
+          </div>
+          <p class="mt-1.5 truncate pl-12 text-xs text-slate-400">Application URL: <a href="{{ j.apply_url or j.job_url }}" target="_blank" rel="noopener noreferrer" class="text-slate-500">{{ j.apply_url or j.job_url }}</a></p>
+        </li>
+        {% endfor %}
+      </ul>
+      {% if matches | length > 1 %}<div class="border-t border-slate-200/70 p-4 text-right"><a class="btn-primary btn-sm" href="/outreach?company_id={{ c.id }}{% for m in matches[:3] if m.overall >= 50 %}&amp;job_id={{ m.job_id }}{% endfor %}">Add best matches to an outreach campaign</a></div>{% endif %}
+      {% else %}
+      {% if not c.researched_at %}
+      <div class="p-5">{{ empty("Openings not checked yet", "Research the company's website to discover its careers page and published openings." if c.domain else "Add the company's website under Edit details, then research it.", None, None, "search") }}</div>
+      {% else %}
+      <div class="p-5">{{ empty("No published openings found", "ApplyFlow found no openings on the company's job board or careers page. That can mean they aren't hiring, or that they publish jobs in a way that can't be read automatically — check the careers page yourself.", c.careers_url or None, "Visit careers page", "search") }}</div>
+      {% endif %}
+      {% endif %}
+    </section>
+
+    <section class="card">
+      <div class="card-header"><h2>Activity timeline</h2></div>
+      {% if timeline %}
+      <ol class="card-body">{% for at, title, detail, app_id in timeline %}
+        <li class="relative border-l border-slate-200 pb-4 pl-5 last:pb-0"><span class="absolute -left-[5px] top-1.5 h-2.5 w-2.5 rounded-full {% if 'Reply' in title %}bg-violet-500{% elif 'ounce' in title %}bg-red-500{% elif 'sent' in title|lower %}bg-emerald-500{% else %}bg-brand-500{% endif %}"></span>
+          <p class="text-sm font-medium">{% if app_id %}<a href="/applications/{{ app_id }}" class="text-slate-900">{{ title }}</a>{% else %}{{ title }}{% endif %}</p>
+          {% if detail %}<p class="break-words text-sm text-slate-600">{{ detail }}</p>{% endif %}<p class="text-xs text-slate-400">{{ at | localdt }}</p></li>{% endfor %}</ol>
+      {% else %}<p class="card-body text-sm text-slate-500">No activity yet.</p>{% endif %}
+    </section>
+  </div>
+
+  <aside class="space-y-6">
+    <section class="card">
+      <div class="card-header"><h2>Status</h2></div>
+      <form method="post" action="/companies/{{ c.id }}/status" class="card-body flex gap-2"><input type="hidden" name="csrf_token" value="{{ csrf }}">
+        <select class="select" name="status" aria-label="Company status">{% for s in statuses %}<option {% if c.status == s %}selected{% endif %}>{{ s }}</option>{% endfor %}</select><button class="btn-secondary">Update</button></form>
+    </section>
+
+    <section class="card">
+      <div class="card-header"><h2>HR contacts</h2><span class="text-xs text-slate-500">{{ contacts | length }}</span></div>
+      <ul class="divide-y divide-slate-200/70 text-sm">{% for ct in contacts %}
+        <li class="px-5 py-2.5"><a href="/contacts/{{ ct.id }}" class="font-medium">{{ ct.email }}</a>{% if ct.name %} <span class="text-slate-500">· {{ ct.name }}</span>{% endif %}
+          <div class="mt-0.5 flex flex-wrap gap-1">{% if ct.do_not_contact %}<span class="badge-red">do not contact</span>{% endif %}{% if ct.hard_bounced %}<span class="badge-red">bounced</span>{% endif %}{% if not ct.verified %}<span class="badge-amber">no source recorded</span>{% endif %}</div></li>
+      {% else %}<li class="px-5 py-3 text-slate-500">No contacts yet — add them in <a href="/outreach?company_id={{ c.id }}">HR Outreach</a>.</li>{% endfor %}</ul>
+    </section>
+
+    <section class="card">
+      <div class="card-header"><h2>Campaigns</h2></div>
+      <ul class="divide-y divide-slate-200/70 text-sm">{% for cp in campaigns %}
+        <li class="flex items-center justify-between gap-2 px-5 py-2.5"><a href="/campaigns/{{ cp.id }}" class="truncate">{{ cp.name }}</a><span class="{{ cp.status | badge }}">{{ cp.status }}</span></li>
+      {% else %}<li class="px-5 py-3 text-slate-500">None yet.</li>{% endfor %}</ul>
+    </section>
+
+    <section class="card">
+      <div class="card-header"><h2>Emails &amp; replies</h2></div>
+      <div class="card-body space-y-2 text-sm">
+        <p>{{ drafts | selectattr("status", "equalto", "sent") | list | length }} sent · {{ drafts | selectattr("status", "in", ["draft", "failed", "unknown"]) | list | length }} unsent drafts · {{ inbound | selectattr("classification", "in", ["reply", "opt_out"]) | list | length }} replies</p>
+        <p class="text-xs text-slate-500">Resumes sent: {{ resumes_used | join(", ") or "none yet" }}</p>
+        <p class="text-xs text-slate-500">Follow-ups: {{ followups | length }} recorded · <a href="/followups?tab=pending&amp;company={{ c.name | urlencode }}">view</a></p>
+        <a href="/tracking?company={{ c.name | urlencode }}" class="btn-secondary btn-sm">Open in Email Tracking</a>
+      </div>
+      {% if inbound %}<ul class="divide-y divide-slate-200/70 border-t border-slate-200/70 text-xs">{% for m in inbound[:6] %}<li class="px-5 py-2"><span class="{{ m.classification | badge }}">{{ m.classification.replace('_', ' ') }}</span> {{ m.from_address }}<br><span class="text-slate-500">{{ m.received_at | localdt }}</span></li>{% endfor %}</ul>{% endif %}
+    </section>
+
+    <section class="card">
+      <div class="card-header"><h2>Applications</h2></div>
+      <ul class="divide-y divide-slate-200/70 text-sm">{% for a in apps[:12] %}
+        <li class="px-5 py-2.5"><a href="/applications/{{ a.id }}" class="font-medium">{{ a.job_title }}</a><div class="text-xs text-slate-500">{{ a.email_status }}{% if a.portal_applied_at %} · applied {{ a.portal_applied_at | localdate }}{% endif %}</div></li>
+      {% else %}<li class="px-5 py-3 text-slate-500">None yet.</li>{% endfor %}</ul>
+    </section>
+
+    <details class="card">
+      <summary class="card-header"><h2>Edit details</h2><span class="text-xs text-brand-700">Show</span></summary>
+      <form method="post" action="/companies/{{ c.id }}/update" class="card-body space-y-3"><input type="hidden" name="csrf_token" value="{{ csrf }}">
+        <div><label class="label" for="e-name">Name</label><input class="input" id="e-name" name="name" value="{{ c.name }}"></div>
+        <div><label class="label" for="e-domain">Website / domain</label><input class="input" id="e-domain" name="domain" value="{{ c.domain or '' }}"></div>
+        <div><label class="label" for="e-careers">Careers page URL</label><input class="input" id="e-careers" name="careers_url" value="{{ c.careers_url }}" placeholder="https://"></div>
+        <div class="grid grid-cols-2 gap-2">
+          <div><label class="label" for="e-ats">Job board</label><select class="select" id="e-ats" name="ats_type"><option value="">None</option>{% for a in supported_ats %}<option value="{{ a }}" {% if c.ats_type == a %}selected{% endif %}>{{ ats_labels[a] }}</option>{% endfor %}</select></div>
+          <div><label class="label" for="e-ident">Board id</label><input class="input" id="e-ident" name="ats_identifier" value="{{ c.ats_identifier }}" placeholder="acme"></div>
+        </div>
+        <p class="help">Know their Greenhouse/Lever/Ashby/SmartRecruiters board? Enter it, then research again to list its openings.</p>
+        <div><label class="label" for="e-info">Additional information</label><textarea class="textarea" id="e-info" name="additional_info" rows="3">{{ c.additional_info }}</textarea></div>
+        <div><label class="label" for="e-notes">Private notes</label><textarea class="textarea" id="e-notes" name="notes" rows="3">{{ c.notes }}</textarea></div>
+        <button class="btn-primary w-full">Save details</button>
+      </form>
+    </details>
+  </aside>
+</div>
+{% endblock %}

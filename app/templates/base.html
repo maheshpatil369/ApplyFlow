@@ -80,11 +80,11 @@
         <a href="/campaigns" class="badge-violet hidden no-underline md:inline-flex" title="Campaign automation is enabled for campaigns you activate">{{ icon("repeat", "h-3.5 w-3.5") }}Automation on</a>
       {% endif %}
       {% if profile.send_mode == "live" %}
-        <a href="/settings#sending" class="badge-green no-underline" title="Approved emails are sent to real recipients">Live<span class="hidden sm:inline">&nbsp;sending</span></a>
+        <a href="/settings#sending" class="badge-green no-underline" title="Approved emails are sent to real recipients"><span class="sm:hidden">Live</span><span class="hidden sm:inline">Live sending</span></a>
       {% elif profile.send_mode == "test_self" %}
-        <a href="/settings#sending" class="badge-amber no-underline" title="Approved emails go only to your own Gmail address">Test<span class="hidden sm:inline">&nbsp;mode · to yourself</span></a>
+        <a href="/settings#sending" class="badge-amber no-underline" title="Approved emails go only to your own Gmail address"><span class="sm:hidden">Test</span><span class="hidden sm:inline">Test mode · to yourself</span></a>
       {% else %}
-        <a href="/settings#sending" class="badge-blue no-underline" title="Approved emails become Gmail drafts; nothing is sent">Draft<span class="hidden sm:inline">-only mode</span></a>
+        <a href="/settings#sending" class="badge-blue no-underline" title="Approved emails become Gmail drafts; nothing is sent"><span class="sm:hidden">Draft</span><span class="hidden sm:inline">Draft-only mode</span></a>
       {% endif %}
     {% endif %}
     <button type="button" class="btn-ghost p-2" data-theme-toggle aria-label="Theme">

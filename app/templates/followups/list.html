@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% from "macros.html" import icon, empty, help %}
+{% block title %}Follow-ups{% endblock %}
+{% block crumbs %}Follow-ups{% endblock %}
+{% macro actions(r, tab, csrf, today, idx) %}{% set d, app, t = r.d, r.app, r.t %}
+          {% if d and d.status in ("draft", "failed", "unknown") %}<a href="/drafts/{{ d.id }}" class="btn-secondary btn-sm">{{ "Edit" if r.automated else "Review & approve" }}</a>{% endif %}
+          {% if d and d.status == "sent" %}<a href="/tracking/emails/{{ d.id }}" class="btn-ghost btn-sm">Track</a>{% endif %}
+          {% if t and t.status in ("pending", "active") %}
+            <form method="post" action="/campaign-threads/{{ t.id }}/pause"><input type="hidden" name="csrf_token" value="{{ csrf }}"><input type="hidden" name="back" value="/followups?tab={{ tab }}"><button class="btn-ghost btn-sm">Pause</button></form>
+          {% elif t and t.status == "paused" %}
+            <form method="post" action="/campaign-threads/{{ t.id }}/resume"><input type="hidden" name="csrf_token" value="{{ csrf }}"><input type="hidden" name="back" value="/followups?tab={{ tab }}"><button class="btn-ghost btn-sm">Resume</button></form>
+          {% endif %}
+          {% if tab != "sent" %}
+            <details class="relative text-left"><summary class="btn-ghost btn-sm">Change date</summary>
+              {% if t %}
+              <form method="post" action="/campaign-threads/{{ t.id }}/reschedule" class="absolute left-0 z-10 mt-1 w-64 md:left-auto md:right-0 space-y-2 rounded-lg border border-slate-200 bg-surface p-3 shadow-pop"><input type="hidden" name="csrf_token" value="{{ csrf }}"><input type="hidden" name="back" value="/followups?tab={{ tab }}">
+                <label class="label" for="rd-{{ idx }}">Not before (IST)</label><div class="flex gap-1"><input class="input" type="date" id="rd-{{ idx }}" name="date" required min="{{ today.isoformat() }}"><input class="input w-24" type="time" name="time" value="09:30" aria-label="Time"></div><button class="btn-primary btn-sm w-full">Save</button></form>
+              {% else %}
+              <form method="post" action="/followups/app/{{ app.id }}/schedule" class="absolute left-0 z-10 mt-1 w-56 md:left-auto md:right-0 space-y-2 rounded-lg border border-slate-200 bg-surface p-3 shadow-pop"><input type="hidden" name="csrf_token" value="{{ csrf }}"><input type="hidden" name="back" value="/followups?tab={{ tab }}">
+                <label class="label" for="md-{{ idx }}">Reminder date</label><input class="input" type="date" id="md-{{ idx }}" name="next_followup_on" value="{{ app.next_followup_on.isoformat() if app.next_followup_on else '' }}"><button class="btn-primary btn-sm w-full">Save</button></form>
+              {% endif %}
+            </details>
+            {% if t and t.status not in ("completed", "stopped", "cancelled") %}
+              <form method="post" action="/campaign-threads/{{ t.id }}/stop" data-confirm="Stop all further follow-ups in this conversation?"><input type="hidden" name="csrf_token" value="{{ csrf }}"><input type="hidden" name="back" value="/followups?tab={{ tab }}"><button class="btn-ghost btn-sm text-red-700">Stop</button></form>
+            {% elif not t %}
+              <form method="post" action="/applications/{{ app.id }}/followup-status"><input type="hidden" name="csrf_token" value="{{ csrf }}"><input type="hidden" name="status" value="no_followup"><input type="hidden" name="back" value="/followups?tab={{ tab }}"><button class="btn-ghost btn-sm text-red-700">Stop</button></form>
+            {% endif %}
+          {% endif %}
+{% endmacro %}
+{% block content %}
+<div class="page-head"><div><h1>Follow-ups</h1>
+  <p class="page-sub">{{ {"pending": "Follow-up drafts waiting for your review and individual approval.", "scheduled": "Approved follow-ups in active campaigns; they are sent on schedule unless the recipient replies first.", "overdue": "Follow-ups whose date has passed but that have not been sent.", "sent": "Follow-ups accepted by Gmail."}[tab] }} {% if tab == "scheduled" %}{{ help("automation") }}{% endif %}</p></div></div>
+{% include "followups/_tabs.html" %}
+<form method="get" class="mb-4 flex flex-wrap items-end gap-3"><input type="hidden" name="tab" value="{{ tab }}">
+  <div><label class="label" for="company">Company</label><input class="input" id="company" name="company" value="{{ q.get('company', '') }}"></div>
+  <div><label class="label" for="position">Position</label><input class="input" id="position" name="position" value="{{ q.get('position', '') }}"></div>
+  <button class="btn-secondary">Filter</button><a href="/followups?tab={{ tab }}" class="text-sm">Reset</a></form>
+{% if rows %}
+<div class="card table-wrap">
+  <table class="table">
+    <thead><tr><th>Follow-up</th><th class="hidden md:table-cell">Recipient</th><th class="hidden md:table-cell">{{ "Sent" if tab == "sent" else "Due" }}</th><th class="hidden md:table-cell">Status</th><th class="hidden text-right md:table-cell">Actions</th></tr></thead>
+    <tbody class="divide-y divide-slate-200/70">
+    {% for r in rows %}{% set d, app, t = r.d, r.app, r.t %}
+      <tr>
+        <td class="max-w-sm"><p class="font-medium text-slate-900">{{ app.job_title }}</p><p class="text-xs text-slate-500">{{ app.company }}{% if d %} · {{ d.subject }}{% else %} · reminder (no draft yet){% endif %}</p>
+          <p class="mt-1 text-xs"><a href="/applications/{{ app.id }}">Conversation &amp; original email</a>{% if t %} · <a href="/campaigns/{{ t.campaign_id }}">campaign</a>{% endif %}</p>
+          <div class="mt-2 space-y-2 text-xs md:hidden">
+            <p>{% if d %}<span class="{{ d.status | badge }}">{{ d.status.replace('_', ' ') }}</span>{% endif %} {% if tab == "sent" %}sent {{ d.sent_at | localdt }}{% elif r.due %}due {{ r.due | localdt }}{% elif r.manual_due %}due {{ r.manual_due | localdate }}{% endif %}{% if r.overdue %} <span class="badge-amber">overdue</span>{% endif %}</p>
+            <div class="flex flex-wrap gap-1">{{ actions(r, tab, csrf, today, "m" ~ loop.index) }}</div>
+          </div></td>
+        <td class="hidden text-xs md:table-cell">{{ d.to_email if d else (app.contact.email if app.contact else "—") }}</td>
+        <td class="hidden whitespace-nowrap text-xs md:table-cell">{% if tab == "sent" %}{{ d.sent_at | localdt }}{% elif r.due %}{{ r.due | localdt }}{% elif r.manual_due %}{{ r.manual_due | localdate }}{% else %}after the previous email{% endif %}
+          {% if r.overdue %}<br><span class="badge-amber">overdue</span>{% endif %}</td>
+        <td class="hidden md:table-cell">{% if d %}<span class="{{ d.status | badge }}">{{ d.status.replace('_', ' ') }}</span>{% endif %}{% if r.automated %}<div class="mt-1 text-xs text-violet-700">automated</div>{% endif %}{% if t and t.stop_reason %}<p class="text-xs text-slate-500">{{ t.stop_reason }}</p>{% endif %}</td>
+        <td class="hidden text-right md:table-cell"><div class="inline-flex flex-wrap justify-end gap-1">{{ actions(r, tab, csrf, today, "d" ~ loop.index) }}</div></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}{{ empty("Nothing here", "Follow-ups appear after a first email is sent — either drafted from the Create tab or scheduled in a campaign.", "/followups", "Create follow-ups", "clock") }}{% endif %}
+{% endblock %}

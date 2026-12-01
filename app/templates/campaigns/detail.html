@@ -1,0 +1,182 @@
+{% extends "base.html" %}
+{% from "macros.html" import icon, help, meter %}
+{% block title %}{{ c.name }}{% endblock %}
+{% block crumbs %}<a href="/campaigns">Campaign Automation</a> / {{ c.name }}{% endblock %}
+{% block content %}
+{% set terminal = c.status in ("completed", "stopped", "cancelled") %}
+<div class="page-head">
+  <div class="min-w-0">
+    <div class="flex flex-wrap items-center gap-2"><span class="{{ c.status | badge }}">{{ c.status }}</span>
+      {% if c.automation_enabled %}<span class="badge-violet">{{ icon("repeat", "h-3.5 w-3.5") }} automated</span>{% endif %}
+      {% if approved %}<span class="badge-green">{{ icon("check", "h-3.5 w-3.5") }} approved</span>{% elif c.approved_at %}<span class="badge-amber">changed since approval</span>{% else %}<span class="badge-slate">not approved</span>{% endif %}</div>
+    <h1 class="mt-2">{{ c.name }}</h1>
+    <p class="page-sub">{% if c.company %}<a href="/companies/{{ c.company.id }}">{{ c.company.name }} profile</a> · {% endif %}created {{ c.created_at | localdt }}{% if c.approved_at %} · approved {{ c.approved_at | localdt }} by {{ c.approved_by }}{% endif %}</p>
+  </div>
+  <div class="flex flex-wrap gap-2">
+    {% if not terminal %}
+      <form method="post" action="/campaigns/{{ c.id }}/test" data-once><input type="hidden" name="csrf_token" value="{{ csrf }}"><button class="btn-secondary" data-busy="Sending test…" title="Sends one [TEST] copy per position to your own Gmail address">{{ icon("mail", "h-4 w-4") }} Send test copies to me</button></form>
+      {% if c.status == "active" %}<form method="post" action="/campaigns/{{ c.id }}/pause"><input type="hidden" name="csrf_token" value="{{ csrf }}"><button class="btn-secondary">{{ icon("pause", "h-4 w-4") }} Pause</button></form>{% endif %}
+      {% if c.status == "paused" %}<form method="post" action="/campaigns/{{ c.id }}/resume"><input type="hidden" name="csrf_token" value="{{ csrf }}"><button class="btn-secondary">{{ icon("play", "h-4 w-4") }} Resume</button></form>{% endif %}
+      <form method="post" action="/campaigns/{{ c.id }}/cancel" data-confirm="Cancel this campaign? Unsent emails are cancelled; history is kept."><input type="hidden" name="csrf_token" value="{{ csrf }}"><button class="btn-ghost text-red-700">Cancel</button></form>
+    {% endif %}
+    {% if s.sent == 0 and c.status in ("draft", "cancelled") %}<form method="post" action="/campaigns/{{ c.id }}/delete" data-confirm="Delete this draft campaign and its unsent emails?"><input type="hidden" name="csrf_token" value="{{ csrf }}"><button class="btn-ghost">{{ icon("trash", "h-4 w-4") }}</button></form>{% endif %}
+  </div>
+</div>
+
+{% if c.paused_reason %}<div class="alert-warning mb-4">{{ icon("pause", "h-5 w-5 shrink-0") }}<div>{{ c.paused_reason }}</div></div>{% endif %}
+{% if c.stop_reason and terminal %}<div class="alert-info mb-4">{{ c.stop_reason }}</div>{% endif %}
+{% if c.last_run_note and c.automation_enabled %}<div class="alert-info mb-4">{{ icon("clock", "h-5 w-5 shrink-0") }}<div><strong>Scheduler:</strong> {{ c.last_run_note }} <span class="text-xs">({{ c.last_run_at | localdt }})</span></div></div>{% endif %}
+
+<div class="mb-6 grid grid-cols-2 gap-3 md:grid-cols-5">
+  <div class="stat"><div class="stat-label">Threads</div><div class="stat-value">{{ s.threads }}</div></div>
+  <div class="stat"><div class="stat-label">Sent</div><div class="stat-value">{{ s.sent }}</div></div>
+  <div class="stat"><div class="stat-label">Unsent</div><div class="stat-value">{{ s.pending }}</div></div>
+  <div class="stat"><div class="stat-label">Replied</div><div class="stat-value">{{ s.replied }}</div></div>
+  <div class="stat"><div class="stat-label">Schedule</div><div class="mt-1 text-sm font-semibold">{% if c.schedule_kind == "once" %}One-time{% else %}Every {{ c.interval_days }}d · {{ c.max_attempts }} max{% endif %}</div><p class="stat-sub">{{ c.max_per_day }}/day · start {{ c.start_at | localdt if c.start_at else "on activation" }}</p></div>
+</div>
+
+<div class="grid gap-6 xl:grid-cols-3">
+  <div class="space-y-6 xl:col-span-2">
+    {% for p in c.positions %}
+    <section class="card scroll-mt-20" id="position-{{ p.id }}">
+      <div class="card-header">
+        <div class="min-w-0"><h2>{{ p.title }}</h2>
+          <p class="text-xs text-slate-500">{% if p.job %}Linked to the published opening — <a href="/jobs/{{ p.job.id }}">description</a> · <a href="{{ p.job.apply_url or p.job.job_url }}" target="_blank" rel="noopener noreferrer">official application ↗</a>{% else %}No published opening linked; the email uses the title and your resume.{% endif %}</p></div>
+        {% if p.match.limited %}<span class="badge-slate" title="Only the position title is known, so no overall score is calculated">title only</span>
+        {% elif p.match.overall is defined %}<span class="{{ p.match.overall | score_class }}" title="Overall match">{{ p.match.overall }}</span>{% endif %}
+      </div>
+      <div class="card-body grid gap-5 md:grid-cols-2">
+        <div>
+          <p class="label">Role match {{ help("role_matching") }}</p>
+          <ul class="space-y-1.5 text-xs">{% for comp in p.match.components or [] %}
+            <li><div class="flex justify-between gap-2"><span>{{ comp.label }}</span><span class="font-medium tabular-nums">{{ comp.percent ~ '%' if comp.percent is not none else 'n/a' }}</span></div>
+              {% if comp.percent is not none %}{{ meter(comp.percent) }}{% endif %}<p class="mt-0.5 text-slate-500">{{ comp.detail }}</p></li>{% endfor %}</ul>
+        </div>
+        <form method="post" action="/campaigns/{{ c.id }}/positions/{{ p.id }}/resume" class="space-y-2">
+          <input type="hidden" name="csrf_token" value="{{ csrf }}">
+          <label class="label" for="resume-{{ p.id }}">Resume attached {{ help("resume_selection") }}</label>
+          {% set rec = p.resume_recommendation or {} %}
+          <select class="select" id="resume-{{ p.id }}" name="resume_id" {% if terminal %}disabled{% endif %} {% if p.resume_choice_required %}aria-invalid="true"{% endif %}>
+            {% if p.resume_choice_required %}<option value="" selected disabled>Choose a resume…</option>{% endif %}
+            {% for r in resumes %}{% set m = (rec.get('matches') or []) | selectattr('resume_id', 'equalto', r.id) | first %}
+              <option value="{{ r.id }}" {% if p.resume_id == r.id and not p.resume_choice_required %}selected{% endif %}>{{ r.label }} — {{ r.attachment_filename }}{% if m %} (match {{ m.score }}){% endif %}</option>{% endfor %}
+            <option value="none" {% if p.resume_id is none and not p.resume_choice_required %}selected{% endif %}>No attachment</option>
+          </select>
+          {% if rec.reason %}<p class="text-xs {% if p.resume_choice_required %}font-medium text-amber-800{% else %}text-emerald-700{% endif %}">{{ rec.reason }}</p>{% endif %}
+          {% set best = (rec.get('matches') or []) | selectattr('resume_id', 'equalto', p.resume_id) | first %}
+          {% if best %}<details class="text-xs"><summary class="text-brand-700">Why this resume?</summary><ul class="mt-1 list-disc pl-4 text-slate-600">{% for e in best.explanation %}<li>{{ e }}</li>{% endfor %}</ul>
+            {% if best.matched_skills %}<p class="mt-1">Matched: {{ best.matched_skills | join(", ") }}</p>{% endif %}{% if best.missing_skills %}<p>Not in resume: {{ best.missing_skills[:6] | join(", ") }}</p>{% endif %}</details>{% endif %}
+          {% if not terminal %}<button class="btn-secondary btn-sm">Use this resume &amp; regenerate</button>{% endif %}
+        </form>
+      </div>
+
+      {% for t in c.targets if t.position_id == p.id %}
+      {% set ns = next_steps[t.id] %}
+      <div class="border-t border-slate-200/70">
+        <div class="flex flex-wrap items-center justify-between gap-2 bg-slate-50 px-4 py-2.5 sm:px-5">
+          <div class="text-sm"><span class="font-medium">{{ t.contact.email }}</span> <span class="{{ t.status | badge }}">{{ t.status }}</span>
+            <span class="text-xs text-slate-500">· {{ t.emails_sent }} sent{% if t.next_send_at and t.status in ('pending', 'active') and c.automation_enabled %} · next {{ t.next_send_at | localdt }}{% endif %}</span>
+            {% if t.stop_reason %}<p class="text-xs text-slate-600">{{ t.stop_reason }}</p>{% endif %}</div>
+          <div class="flex flex-wrap gap-1">
+            {% if t.status in ("pending", "active") %}<form method="post" action="/campaign-threads/{{ t.id }}/pause"><input type="hidden" name="csrf_token" value="{{ csrf }}"><button class="btn-ghost btn-sm">Pause</button></form>{% endif %}
+            {% if t.status == "paused" %}<form method="post" action="/campaign-threads/{{ t.id }}/resume"><input type="hidden" name="csrf_token" value="{{ csrf }}"><button class="btn-ghost btn-sm">Resume</button></form>{% endif %}
+            {% if t.status not in ("completed", "stopped", "cancelled") %}
+              <details class="relative"><summary class="btn-ghost btn-sm">Postpone</summary>
+                <form method="post" action="/campaign-threads/{{ t.id }}/reschedule" class="absolute right-0 z-10 mt-1 w-64 space-y-2 rounded-lg border border-slate-200 bg-surface p-3 shadow-pop"><input type="hidden" name="csrf_token" value="{{ csrf }}">
+                  <label class="label" for="pp-{{ t.id }}">Not before (IST)</label><div class="flex gap-1"><input class="input" type="date" id="pp-{{ t.id }}" name="date" required><input class="input w-24" type="time" name="time" value="09:30" aria-label="Time"></div><button class="btn-primary btn-sm w-full">Save</button></form></details>
+              <form method="post" action="/campaign-threads/{{ t.id }}/stop" data-confirm="Stop this thread? Its unsent emails are cancelled."><input type="hidden" name="csrf_token" value="{{ csrf }}"><button class="btn-ghost btn-sm text-red-700">Stop</button></form>
+            {% endif %}
+            {% if t.application_id %}<a href="/applications/{{ t.application_id }}" class="btn-ghost btn-sm">Timeline</a>{% endif %}
+          </div>
+        </div>
+        <ol class="divide-y divide-slate-200/70">
+          {% for d in t.drafts %}
+          <li class="scroll-mt-20 px-4 py-3 sm:px-5" id="draft-{{ d.id }}">
+            <div class="flex flex-wrap items-start justify-between gap-2">
+              <div class="min-w-0">
+                <p class="text-xs font-medium uppercase tracking-wide text-slate-500">{{ "First email" if d.sequence == 1 else "Follow-up " ~ (d.sequence - 1) }}{% if d.sequence > 1 and c.schedule_kind != "once" %} · {{ c.interval_days * (d.sequence - 1) }}+ days after the first{% endif %}</p>
+                <p class="truncate font-medium text-slate-900">{{ d.subject }}</p>
+                <p class="text-xs text-slate-500">{% if d.attach_resume and d.resume %}{{ icon("doc", "inline h-3.5 w-3.5") }} {{ d.resume.attachment_filename }} ({{ d.resume.size_bytes | filesize }}){% elif d.sequence == 1 %}<span class="text-amber-800">No attachment</span>{% else %}No attachment (follow-up){% endif %}
+                  {% if d.approved_content_hash %} · <span class="text-emerald-700">approved</span>{% endif %}{% if d.sent_at %} · sent {{ d.sent_at | localdt }}{% endif %}</p>
+              </div>
+              <div class="flex flex-wrap items-center gap-1"><span class="{{ d.status | badge }}">{{ d.status.replace('_', ' ') }}</span>
+                {% if d.status in ("draft", "failed") %}<a href="/drafts/{{ d.id }}" class="btn-ghost btn-sm">Edit</a>
+                  <form method="post" action="/campaigns/{{ c.id }}/drafts/{{ d.id }}/regenerate"><input type="hidden" name="csrf_token" value="{{ csrf }}"><button class="btn-ghost btn-sm">Regenerate</button></form>{% endif %}
+                {% if d.status not in ("draft", "cancelled") %}<a href="/tracking/emails/{{ d.id }}" class="btn-ghost btn-sm">Track</a>{% endif %}</div>
+            </div>
+            {% set chk = checks.get(d.id) %}
+            {% if chk and chk.blockers %}<ul class="mt-2 space-y-0.5 text-xs text-red-700">{% for b in chk.blockers %}<li>• {{ b }}</li>{% endfor %}</ul>{% endif %}
+            {% if d.render_warnings %}<p class="mt-1 text-xs text-amber-800">{{ d.render_warnings | join(" ") }}</p>{% endif %}
+            <details class="mt-2" {% if d.sequence == 1 and d.status == "draft" and loop.first %}open{% endif %}><summary class="text-xs text-brand-700">Preview email</summary>
+              <div class="mail-preview mt-2">{{ d.body_text }}</div></details>
+          </li>
+          {% endfor %}
+        </ol>
+      </div>
+      {% endfor %}
+    </section>
+    {% endfor %}
+  </div>
+
+  <aside class="space-y-6">
+    {% if not terminal %}
+    <section class="card scroll-mt-20" id="approve">
+      <div class="card-header"><h2>Review &amp; approve {{ help("approval") }}</h2></div>
+      <div class="card-body space-y-3 text-sm">
+        {% if issues.blockers %}<ul class="space-y-1.5">{% for b in issues.blockers %}<li class="flex gap-2 text-red-700">{{ icon("x", "mt-0.5 h-4 w-4 shrink-0") }}<span>{{ b }}</span></li>{% endfor %}</ul>
+        {% else %}<p class="flex gap-2 text-emerald-700">{{ icon("check", "mt-0.5 h-4 w-4") }} Ready to approve.</p>{% endif %}
+        {% for w in issues.warnings %}<p class="flex gap-2 text-amber-800">{{ icon("alert", "mt-0.5 h-4 w-4 shrink-0") }}{{ w }}</p>{% endfor %}
+        {% if approved %}
+          <p class="text-emerald-700">The current emails are approved.</p>
+          {% if s.pending %}
+          <form method="post" action="/campaigns/{{ c.id }}/send-now" data-once data-confirm="Send the first email of every thread now ({{ {'live': 'to the real recipients', 'test_self': 'as test copies to yourself', 'draft_only': 'as Gmail drafts'}[profile.send_mode] }})?">
+            <input type="hidden" name="csrf_token" value="{{ csrf }}"><button class="btn-success w-full" data-busy="Sending…">{{ icon("send", "h-4 w-4") }} Send first emails now</button></form>
+          {% if not c.automation_enabled %}<a href="/campaigns/{{ c.id }}/activate" class="btn-primary w-full">{{ icon("repeat", "h-4 w-4") }} Activate automated schedule…</a>{% endif %}
+          {% endif %}
+        {% else %}
+        <form method="post" action="/campaigns/{{ c.id }}/approve" class="space-y-3">
+          <input type="hidden" name="csrf_token" value="{{ csrf }}"><input type="hidden" name="approval_hash" value="{{ approval_hash }}">
+          <label class="flex items-start gap-2"><input class="check mt-0.5" type="checkbox" name="confirm_reviewed" value="1" data-enables=".approve-action" {% if issues.blockers %}disabled{% endif %}>
+            <span>I reviewed every recipient, subject, message and attachment above and approve exactly these emails.</span></label>
+          <div class="grid gap-2">
+            <button class="approve-action btn-primary" name="then" value="" disabled>{{ icon("check", "h-4 w-4") }} Approve</button>
+            <button class="approve-action btn-success" name="then" value="send_now" disabled>Approve &amp; send first emails now</button>
+            <button class="approve-action btn-secondary" name="then" value="activate" disabled>Approve &amp; set up automation…</button>
+          </div>
+          <p class="help">Mode: <strong>{{ {"draft_only": "Draft only — “send” creates Gmail drafts", "test_self": "Test — “send” goes only to your own address", "live": "Live — real recipients"}[profile.send_mode] }}</strong>. <a href="/settings#sending">Change</a></p>
+        </form>
+        {% endif %}
+      </div>
+    </section>
+    {% endif %}
+
+    <section class="card scroll-mt-20" id="schedule">
+      <div class="card-header"><h2>Schedule {{ help("automation") }}</h2></div>
+      <form method="post" action="/campaigns/{{ c.id }}/schedule" class="card-body space-y-3">
+        <input type="hidden" name="csrf_token" value="{{ csrf }}">
+        <fieldset {% if terminal %}disabled{% endif %} class="space-y-3">
+          <div class="flex flex-wrap gap-3 text-sm">
+            <label class="flex items-center gap-2"><input class="check" type="radio" name="schedule_kind" value="once" {% if c.schedule_kind == 'once' %}checked{% endif %}> One-time</label>
+            <label class="flex items-center gap-2"><input class="check" type="radio" name="schedule_kind" value="interval" {% if c.schedule_kind != 'once' %}checked{% endif %}> With follow-ups</label>
+          </div>
+          <div data-show-when="schedule_kind=interval" class="grid grid-cols-2 gap-2">
+            <div><label class="label" for="s-int">Every</label><select class="select" id="s-int" name="interval_days">{% for n in range(1, 8) %}<option value="{{ n }}" {% if c.interval_days == n %}selected{% endif %}>{{ "day" if n == 1 else n ~ " days" }}</option>{% endfor %}</select></div>
+            <div><label class="label" for="s-max">Max emails</label><input class="input" type="number" min="1" max="10" id="s-max" name="max_attempts" value="{{ c.max_attempts }}"></div>
+          </div>
+          <div><label class="label" for="s-day">Max emails per day {{ help("daily_limit") }}</label><input class="input" type="number" min="1" max="50" id="s-day" name="max_per_day" value="{{ c.max_per_day }}"></div>
+          <div><label class="label" for="s-start">Start (IST)</label><div class="flex gap-1"><input class="input min-w-0" type="date" id="s-start" name="start_date" value="{{ start_date }}"><input class="input w-32 shrink-0" type="time" name="start_time" value="{{ start_time }}" aria-label="Start time"></div></div>
+          <label class="flex items-start gap-2 text-sm"><input class="check mt-0.5" type="checkbox" name="pause_recipient_on_reply" value="1" {% if c.pause_recipient_on_reply %}checked{% endif %}>
+            <span>When a recipient replies about one position, pause their other positions in this campaign too.</span></label>
+          <button class="btn-secondary w-full">Save schedule</button>
+          <p class="help">Changing the number of emails adds or removes follow-up drafts, which then need approval.</p>
+        </fieldset>
+      </form>
+    </section>
+
+    <section class="card card-body space-y-2 text-xs text-slate-600">
+      <p class="font-medium text-slate-800">Stops automatically when</p>
+      <ul class="list-disc space-y-0.5 pl-4"><li>the recipient replies (that conversation only)</li><li>a hard bounce or opt-out is detected</li><li>the contact is marked do-not-contact or invalid</li><li>the maximum number of emails is reached</li><li>Gmail authorization expires (campaign pauses)</li><li>a daily limit is reached (continues tomorrow)</li></ul>
+    </section>
+  </aside>
+</div>
+{% endblock %}

@@ -13,15 +13,17 @@ app/
   deps.py            auth dependency, CSRF dependency, flash messages, render helper
   templating.py      Jinja2 environment + display filters
   cli.py             init-db, create-user, generate-key, rotate-keys, discover, sync-gmail, backup, restore, …
-  routers/           one module per area (auth, overview, jobs, applications, contacts, resumes, studio,
-                     followups, tracking, sources, settings, gmail_oauth)
+  routers/           one module per area (auth, overview, jobs, companies, outreach, campaigns, applications,
+                     contacts, resumes, studio, followups, tracking, sources, settings, gmail_oauth)
   services/          domain logic (no HTTP): normalize, skills, experience, scoring, discovery, resumes,
                      templating_engine, email_utils, gmail, drafts, followups, classify, sync,
-                     importer, exporter, backup, analytics, scheduler, common
+                     importer, exporter, backup, analytics, scheduler, common,
+                     safe_http (SSRF-safe fetcher), company_research, matching, outreach, campaigns,
+                     tracking (evidence-based email status), charts (server-side SVG)
   sources/           base.py (PoliteHttp, robots, registry) + adapters.py (Greenhouse, Lever, Ashby,
                      SmartRecruiters, Remotive, RSS, careers page JSON-LD, manual)
   templates/, static/   UI (compiled Tailwind CSS, vendored htmx, small CSP-safe app.js)
-alembic/             migrations (0001 initial schema)
+alembic/             migrations (0001 initial schema, 0002 companies/outreach/campaigns — additive only)
 tests/               pytest suite with saved fixtures (no network)
 ```
 
@@ -44,6 +46,15 @@ tests/               pytest suite with saved fixtures (no network)
 | `InboundMessage` | classified reply/bounce/auto-reply/opt-out; manual correction flag | unique gmail_message_id |
 | `GmailSyncState` | encrypted tokens, scopes, history cursor | single row |
 | `AuditLog` | approvals, sends, logins, settings and data operations | indexed by time/action |
+| `Company` | researched/contacted company: official-site fields + `research_sources` (field → URL), careers page, ATS, status | **unique domain**; indexed status, norm_name |
+| `OutreachCampaign` | schedule (once / every 1–7 days, start, max attempts, max/day), approval (who, when, hash), automation flag, pause/stop reasons | CHECK interval 1–7, attempts 1–10, per-day 1–50 |
+| `CampaignPosition` | one position in a campaign: linked opening, match breakdown, selected resume | unique (campaign, title) |
+| `CampaignTarget` | one conversation thread = position × recipient, with its own schedule (`next_send_at`, `retry_after`) and stop reason | **unique (position, contact)** |
+| `SchedulerLease` | DB lease so only one process runs a background job | PK name |
+
+Additions to existing tables (all nullable or server-defaulted): `job_postings.company_id/department`, `contacts.company_id`,
+`applications.company_id`, `email_drafts.campaign_target_id/sequence/approved_content_hash`,
+`gmail_sync_state.auth_error/auth_error_at`, `user_profile.automation_opt_in/automation_emergency_stop`.
 
 ## Key flows
 
@@ -78,7 +89,9 @@ tests/               pytest suite with saved fixtures (no network)
      bytes (re-verified against the stored SHA-256),
    - mode `draft_only` → `drafts.create`; `test_self` → sends only to the connected address; `live` → `messages.send`,
    - success → `sent` + Gmail IDs + timeline; 4xx → `failed`; timeout/5xx → `unknown` (ambiguous). At most 3 attempts.
-4. No scheduler job imports or calls the send path. A test enforces this.
+4. Only `campaigns.process_due` (scheduler) can call the send path without a click, and only with
+   `automation=True`, which additionally requires Live mode, the global opt-in, no emergency stop, and the content hash
+   the owner approved for that email (`approved_content_hash`). Discovery, reminders and sync never send.
 
 ### Follow-ups
 `mark_due()` (hourly) only flags applications. The manager lists sent applications with `eligibility()`, which excludes
@@ -93,10 +106,44 @@ stores a fresh `historyId`. `classify()` is conservative: bounces need a mailer-
 “address not found” text to count as *hard*; auto-replies are detected by `Auto-Submitted`/`X-Autoreply`/`Precedence`
 or typical subjects; opt-out phrases mark the contact do-not-contact. Everything can be corrected manually.
 
+### Company research
+`company_research.research_company()` → `SafeHttp` (public IPs only, manual redirects re-validated, peer address
+checked after connect, robots.txt, 2 MB cap) reads the homepage → careers page (linked, or `/careers`, `/jobs`) →
+`detect_ats()` → official ATS adapter (`PoliteHttp`, fixed API hosts) or schema.org JobPosting JSON-LD →
+`upsert_job(keep_filtered=True)` with `company_id`. Complete listings expire vanished jobs. The board can be followed by
+daily discovery (a `JobSource`; `run_source` links its jobs back to the company).
+
+### HR outreach → campaign → automation
+1. `outreach.preflight()` validates/dedupes emails and positions, checks suppression, provenance and duplicate threads.
+2. `build_campaign()` creates the company, contacts (`source_type=owner_provided`, provenance note), one
+   `CampaignPosition` per title (opening link, `matching.match_job()`, resume recommendation) and one
+   `CampaignTarget` + `Application` per position × recipient, with an initial draft and `max_attempts − 1` follow-up drafts
+   (`drafts.create_draft()` with resume-derived values: project/internship lines verbatim, key skills, contact line).
+3. `campaigns.approve()` checks the presented `approval_hash` (all pending drafts' content hashes + schedule), blockers
+   (resume choice, missing file, lint, suppression, provenance) and stores each draft's `approved_content_hash`.
+   Any later edit/regenerate clears it and pauses an active campaign.
+4. `activate()` needs the global opt-in. Every `CAMPAIGN_TICK_MINUTES`, `job_campaigns` recovers interrupted sends
+   (`sending` older than 15 min → `unknown`), runs a Gmail sync if something is due, then `process_due()` under the
+   `campaigns` lease: per target it re-derives state from its drafts (`next_step`: first email at `start_at`, each
+   follow-up `interval_days` after the previous accepted send, never before `retry_after`), applies stop conditions,
+   respects the campaign/day and global caps and calls `send_draft(..., automation=True)`. Failures: 4xx → retry in
+   1 h, stop after 3; ambiguous → retry in 30 min after a Sent-folder check; cap / 429 → tomorrow 09:00.
+5. Sync hooks: reply → stop that thread (+ pause the recipient's other positions in the campaign if enabled);
+   opt-out / hard bounce → stop every thread to that address; an expired refresh token → `auth_error` + pause campaigns.
+
+### Email tracking
+`tracking.email_status()` derives one status per draft from stored facts only. “Delivered” requires a reply or
+auto-reply after the send; opens are never tracked.
+
 ## Design decisions
 
 - **Server-rendered + HTMX**: no build step at runtime, works without JavaScript for core forms, and supports a strict CSP.
 - **Deterministic everything**: scoring, matching and templating are plain rules with visible explanations and unit tests.
+  No AI API is required; custom instructions are inserted verbatim rather than interpreted.
+- **Derived schedule state**: a campaign thread's next step is recomputed from its drafts each tick, so a crash between
+  "Gmail accepted" and "schedule updated" can neither skip nor repeat an email.
+- **Theme tokens**: Tailwind colours are CSS variables; `html.dark` swaps the token set, so every page gets the same
+  validated dark palette. `theme-init.js` (a blocking, CSP-safe file) applies the saved light/dark/system choice before paint.
 - **SQLite or PostgreSQL** through SQLAlchemy 2; JSON columns for small lists; Alembic migrations (`render_as_batch` for SQLite).
 - **Single process**: APScheduler inside the app with `max_instances=1`; `--workers 1` in the deploy files; a standalone
   `cli scheduler` for multi-worker setups.

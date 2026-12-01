@@ -58,7 +58,9 @@ def email_detail(did: int, request: Request, db: Session = Depends(get_db)) -> R
     inbound: dict[int, list[InboundMessage]] = {
         d.application_id: list(db.scalars(select(InboundMessage).where(InboundMessage.application_id == d.application_id)).all())
     }
-    thread = db.scalars(select(EmailDraft).where(EmailDraft.application_id == d.application_id).order_by(EmailDraft.sequence, EmailDraft.created_at)).all()
+    thread = db.scalars(
+        select(EmailDraft).where(EmailDraft.application_id == d.application_id).order_by(EmailDraft.sequence, EmailDraft.created_at)
+    ).all()
     return render(
         request,
         db,

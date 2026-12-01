@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import date, timedelta
+from typing import Any
 
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import Response
@@ -23,7 +24,7 @@ PRESETS = [1, 2, 3, 5, 7]
 FOLLOWUP_TABS = ("manager", "pending", "overdue", "scheduled", "sent")
 
 
-def _followup_rows(db: Session, tab: str, company: str, position: str) -> list[dict]:
+def _followup_rows(db: Session, tab: str, company: str, position: str) -> list[dict[str, Any]]:
     """Follow-up emails (manual and campaign) for the Pending / Overdue / Scheduled / Sent views."""
     from app.db import utcnow
     from app.models import EmailDraft
@@ -39,7 +40,7 @@ def _followup_rows(db: Session, tab: str, company: str, position: str) -> list[d
     else:
         stmt = stmt.where(EmailDraft.status.in_(("draft", "failed", "unknown", "gmail_draft")))
     now, today = utcnow(), local_today()
-    rows = []
+    rows: list[dict[str, Any]] = []
     for d in db.scalars(stmt.order_by(EmailDraft.updated_at.desc()).limit(400)).all():
         app, t = d.application, d.campaign_target
         due = None
@@ -50,15 +51,11 @@ def _followup_rows(db: Session, tab: str, company: str, position: str) -> list[d
         else:
             automated = False
         manual_due = app.next_followup_on
-        overdue = bool((due and due < now and t is not None and t.status in ("pending", "active")) or (t is None and manual_due and manual_due < today))
+        overdue = bool(
+            (due and due < now and t is not None and t.status in ("pending", "active")) or (t is None and manual_due and manual_due < today)
+        )
         row = {"d": d, "app": app, "t": t, "due": due, "manual_due": manual_due, "automated": automated, "overdue": overdue}
-        if tab == "pending" and not automated:
-            rows.append(row)
-        elif tab == "scheduled" and automated:
-            rows.append(row)
-        elif tab == "overdue" and overdue:
-            rows.append(row)
-        elif tab == "sent":
+        if tab == "pending" and not automated or tab == "scheduled" and automated or tab == "overdue" and overdue or tab == "sent":
             rows.append(row)
     if tab == "overdue":
         # manual reminders without a draft yet
@@ -76,7 +73,9 @@ def _followup_rows(db: Session, tab: str, company: str, position: str) -> list[d
             if position and position.lower() not in app.job_title.lower():
                 continue
             if not any(r["app"].id == app.id for r in rows):
-                rows.append({"d": None, "app": app, "t": None, "due": None, "manual_due": app.next_followup_on, "automated": False, "overdue": True})
+                rows.append(
+                    {"d": None, "app": app, "t": None, "due": None, "manual_due": app.next_followup_on, "automated": False, "overdue": True}
+                )
     return rows
 
 
@@ -108,9 +107,14 @@ def followups(request: Request, db: Session = Depends(get_db)) -> Response:
     q = request.query_params
     tab = q.get("tab", "manager")
     if tab in FOLLOWUP_TABS and tab != "manager":
-        rows = _followup_rows(db, tab, q.get("company", ""), q.get("position", ""))
-        tab_counts = {t: len(_followup_rows(db, t, "", "")) for t in FOLLOWUP_TABS if t != "manager"}
-        return render(request, db, "followups/list.html", {"rows": rows, "tab": tab, "tab_counts": tab_counts, "q": dict(q), "today": local_today(), "nav": "followups"})
+        frows = _followup_rows(db, tab, q.get("company", ""), q.get("position", ""))
+        fcounts = {t: len(_followup_rows(db, t, "", "")) for t in FOLLOWUP_TABS if t != "manager"}
+        return render(
+            request,
+            db,
+            "followups/list.html",
+            {"rows": frows, "tab": tab, "tab_counts": fcounts, "q": dict(q), "today": local_today(), "nav": "followups"},
+        )
     profile = get_profile(db)
     try:
         interval = validate_interval(int(q.get("interval") or profile.followup_default_days))

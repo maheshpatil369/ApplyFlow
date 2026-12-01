@@ -1,10 +1,11 @@
 {% extends "base.html" %}
 {% from "macros.html" import empty, tip %}
-{% block title %}Follow-up Manager{% endblock %}
-{% block crumbs %}Follow-up Manager{% endblock %}
+{% block title %}Follow-ups{% endblock %}
+{% block crumbs %}Follow-ups{% endblock %}
 {% block content %}
-<div class="mb-5"><h1>Follow-up Manager</h1>
-  <p class="mt-1 text-sm text-slate-500">Reminders only — nothing is sent automatically. Select applications, create drafts, then review and approve each one. Maximum interval: 7 days.</p></div>
+<div class="page-head"><div><h1>Follow-ups</h1>
+  <p class="page-sub">Individually approved follow-ups: select sent applications, create drafts, then review and approve each one (max interval 7 days). Follow-ups inside an activated campaign are sent on its schedule — see “Scheduled”. Nothing is ever sent after a reply.</p></div></div>
+{% include "followups/_tabs.html" %}
 
 <form method="get" class="card card-body mb-4 space-y-4">
   <div class="flex flex-wrap items-center gap-2"><span class="label mb-0">Interval {{ tip("Follow-up becomes due this many days after the original email.") }}</span>

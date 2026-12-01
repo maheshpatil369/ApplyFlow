@@ -218,7 +218,14 @@ def _detect_sent_from_gmail(db: Session, app: Application, m: dict[str, Any], he
     sent_at = received_at(m, headers)
     if header_mid:
         match.rfc822_message_id = header_mid
-    mark_sent(db, match, str(m.get("id", "")), str(m.get("threadId", "")) or app.gmail_thread_id, note="Sent from Gmail (detected by sync)", at=sent_at)
+    mark_sent(
+        db,
+        match,
+        str(m.get("id", "")),
+        str(m.get("threadId", "")) or app.gmail_thread_id,
+        note="Sent from Gmail (detected by sync)",
+        at=sent_at,
+    )
     report.newly_sent += 1
 
 

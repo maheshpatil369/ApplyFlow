@@ -50,6 +50,27 @@ KNOWN_VARIABLES: dict[str, str] = {
 }
 
 
+# Variables that are optional by design: when empty, their sentence is simply left out without a warning.
+OPTIONAL_VARIABLES = {
+    "custom_note",
+    "opening_source_sentence",
+    "highlights_heading",
+    "project_highlight",
+    "internship_highlight",
+    "recruiter_name",
+}
+MISSING_HINTS = {
+    "contact_line": "contact details (add phone / LinkedIn / GitHub in Settings → Profile)",
+    "education_sentence": "education (Settings → Profile)",
+    "education": "education (Settings → Profile)",
+    "graduation_year": "graduation year (Settings → Profile)",
+    "candidate_name": "your full name (Settings → Profile)",
+    "relevant_skills": "skills shared by the job and your resume",
+    "key_skills": "skills (add skills to your profile or resume)",
+    "portfolio_or_github_if_available": "portfolio/GitHub link (Settings → Profile)",
+}
+
+
 @dataclass
 class RenderResult:
     subject: str
@@ -64,8 +85,10 @@ class RenderResult:
         out = []
         if self.unknown:
             out.append("Unknown variables (check spelling): " + ", ".join("{" + u + "}" for u in self.unknown))
-        if self.dropped:
-            out.append(f"{len(self.dropped)} sentence(s) omitted because data was missing: " + ", ".join(self.missing))
+        needed = [m for m in self.missing if m not in OPTIONAL_VARIABLES]
+        if self.dropped and needed:
+            hints = [MISSING_HINTS.get(m, m) for m in needed]
+            out.append("Some sentences were left out because data is missing: " + "; ".join(hints))
         return out
 
 
@@ -176,7 +199,13 @@ def education_sentence(profile: Any, today: date | None = None) -> str:
 
 
 def contact_line(profile: Any) -> str:
-    fields = (("phone", "Phone"), ("contact_email", "Email"), ("linkedin_url", "LinkedIn"), ("github_url", "GitHub"), ("portfolio_url", "Portfolio"))
+    fields = (
+        ("phone", "Phone"),
+        ("contact_email", "Email"),
+        ("linkedin_url", "LinkedIn"),
+        ("github_url", "GitHub"),
+        ("portfolio_url", "Portfolio"),
+    )
     return " | ".join(f"{label}: {getattr(profile, attr)}" for attr, label in fields if getattr(profile, attr, ""))
 
 

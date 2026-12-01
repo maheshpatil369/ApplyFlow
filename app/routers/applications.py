@@ -151,5 +151,11 @@ def sending_queue(request: Request, db: Session = Depends(get_db)) -> Response:
         request,
         db,
         "applications/queue.html",
-        {"rows": rows, "gmail_drafts": gmail_drafts, "sent_today": live_sent_today(db), "campaign_pending": campaign_pending or 0, "nav": "queue"},
+        {
+            "rows": rows,
+            "gmail_drafts": gmail_drafts,
+            "sent_today": live_sent_today(db),
+            "campaign_pending": campaign_pending or 0,
+            "nav": "queue",
+        },
     )
