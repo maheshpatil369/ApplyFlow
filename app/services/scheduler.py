@@ -16,7 +16,7 @@ from apscheduler.triggers.cron import CronTrigger
 from apscheduler.triggers.interval import IntervalTrigger
 
 from app.config import get_settings
-from app.db import SessionLocal
+from app.db import SessionLocal, utcnow
 
 log = logging.getLogger("applyflow.scheduler")
 _scheduler: BackgroundScheduler | None = None
@@ -59,15 +59,22 @@ def job_gmail_sync() -> None:
 
 
 def job_campaigns() -> None:
-    from app.services.campaigns import anything_due, process_due
+    """Runs on the server every CAMPAIGN_TICK_MINUTES (default 1) whether or not anyone has the website open."""
+    from app.services.campaigns import any_active, anything_due, process_due, send_blocker
+    from app.services.common import get_gmail_state
     from app.services.drafts import recover_stale_sending
 
     with SessionLocal() as db:
         recovered = recover_stale_sending(db)
         if recovered:
             log.warning("recovered %d interrupted send(s); Gmail Sent is checked before any retry", recovered)
-        due = anything_due(db)
-    if due and get_settings().gmail_sync_enabled:
+        if not any_active(db):
+            return  # nothing automated: no lease, no writes
+        sync_first = False
+        if anything_due(db) and not send_blocker(db) and get_settings().gmail_sync_enabled:
+            last = get_gmail_state(db).last_sync_at
+            sync_first = last is None or (utcnow() - last).total_seconds() > 120  # don't hit Gmail every minute
+    if sync_first:
         job_gmail_sync()  # pick up replies/bounces first so they stop follow-ups before anything is sent
     with SessionLocal() as db:
         report = process_due(db)
@@ -92,7 +99,12 @@ def start() -> BackgroundScheduler | None:
     sched.add_job(job_campaigns, IntervalTrigger(minutes=settings.campaign_tick_minutes), id="campaigns")
     sched.start()
     _scheduler = sched
-    log.info("scheduler started (discovery at %02d:00 %s)", settings.discovery_hour, settings.timezone)
+    log.info(
+        "scheduler started (discovery at %02d:00 %s; campaign check every %d min)",
+        settings.discovery_hour,
+        settings.timezone,
+        settings.campaign_tick_minutes,
+    )
     return sched
 
 

@@ -64,7 +64,7 @@ class Settings:
     scheduler_enabled: bool = True
     discovery_hour: int = 7
     gmail_sync_minutes: int = 15
-    campaign_tick_minutes: int = 5
+    campaign_tick_minutes: int = 1
     max_resume_mb: int = 5
     max_import_mb: int = 10
     setup_token: str = ""
@@ -187,7 +187,7 @@ def get_settings() -> Settings:
         scheduler_enabled=_bool("SCHEDULER_ENABLED", env != "test"),
         discovery_hour=min(max(_int("DISCOVERY_HOUR", 7), 0), 23),
         gmail_sync_minutes=min(max(_int("GMAIL_SYNC_MINUTES", 15), 5), 120),
-        campaign_tick_minutes=min(max(_int("CAMPAIGN_TICK_MINUTES", 5), 1), 60),
+        campaign_tick_minutes=min(max(_int("CAMPAIGN_TICK_MINUTES", 1), 1), 60),
         max_resume_mb=_int("MAX_RESUME_MB", 5),
         max_import_mb=_int("MAX_IMPORT_MB", 10),
         setup_token=_clean(os.environ.get("APPLYFLOW_SETUP_TOKEN", "")),

@@ -89,10 +89,14 @@ async def followup_reschedule(app_id: int, request: Request, db: Session = Depen
     form = await request.form()
     v = str(form.get("next_followup_on", "")).strip()
     try:
-        app.next_followup_on = date.fromisoformat(v) if v else None
+        new_date = date.fromisoformat(v) if v else None
     except ValueError:
         flash(request, "Enter a valid date.", "error")
         return redirect(safe_back(form.get("back"), "/followups"))
+    if new_date is not None and new_date < local_today():
+        flash(request, "That date has already passed. Pick today or a later date.", "error")
+        return redirect(safe_back(form.get("back"), "/followups"))
+    app.next_followup_on = new_date
     from app.services.common import add_event
 
     add_event(db, app, "followup_rescheduled", f"Follow-up reminder set to {v or 'none'}")

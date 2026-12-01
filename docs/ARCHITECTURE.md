@@ -122,7 +122,7 @@ daily discovery (a `JobSource`; `run_source` links its jobs back to the company)
 3. `campaigns.approve()` checks the presented `approval_hash` (all pending drafts' content hashes + schedule), blockers
    (resume choice, missing file, lint, suppression, provenance) and stores each draft's `approved_content_hash`.
    Any later edit/regenerate clears it and pauses an active campaign.
-4. `activate()` needs the global opt-in. Every `CAMPAIGN_TICK_MINUTES`, `job_campaigns` recovers interrupted sends
+4. `activate()` needs the global opt-in. Every `CAMPAIGN_TICK_MINUTES` (default 1; a server-side APScheduler thread, no browser involved), `job_campaigns` recovers interrupted sends
    (`sending` older than 15 min → `unknown`), runs a Gmail sync if something is due, then `process_due()` under the
    `campaigns` lease: per target it re-derives state from its drafts (`next_step`: first email at `start_at`, each
    follow-up `interval_days` after the previous accepted send, never before `retry_after`), applies stop conditions,

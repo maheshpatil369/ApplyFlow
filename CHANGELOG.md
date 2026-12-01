@@ -39,6 +39,19 @@ Details, the list of issues found and the Railway upgrade steps: [docs/UPGRADE.m
   Tracking/Follow-up filters. Your own data comes first (past positions, discovered job titles, companies, contacts),
   then common values.
 
+- **Live date & time** under the ApplyFlow logo (and in the top bar on phones), in the configured time zone (IST),
+  synchronised to the server's clock so a wrong device clock can't mislead you.
+- **Scheduling only from now onward**: start dates/times (new campaign, edited schedule, postponing a thread, follow-up
+  reminder dates) can't be in the past — blocked in the browser (past picks move forward with a notice) and rejected by
+  the server. The default start tracks the current time (next 5-minute mark at least 5 minutes ahead).
+- **Will it send on time?** checklist on every campaign (automation on, Live ON, Gmail connected, approved, activated,
+  server scheduler alive) with the next send time and countdown.
+
+### Changed
+- The campaign scheduler now checks **every minute** (was 5), so emails go out within about a minute of their time,
+  by the server, whether or not the website is open. Idle ticks do nothing; pre-send Gmail syncs are rate-limited.
+- A start time that passes while you review a campaign now means "start now" at activation.
+
 ### Fixed
 - Several `back=` redirects after form posts accepted `//host`-style paths; all now go through one same-site check.
 - Gmail sync stuck forever on a deleted message; full-resync errors not recorded; wrong reply timestamps (timezone);

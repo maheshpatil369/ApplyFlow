@@ -15,7 +15,7 @@ from app.models import CAMPAIGN_STATUSES, CampaignPosition, CampaignTarget, Emai
 from app.security import rate_limiter
 from app.services import campaigns as cs
 from app.services import drafts as ds
-from app.services.common import get_profile, local_to_utc, to_local
+from app.services.common import get_profile, is_past, local_now_label, local_to_utc, to_local
 from app.services.outreach import ScheduleInput, regenerate_draft, set_position_resume
 from app.services.resumes import all_resumes
 
@@ -99,6 +99,7 @@ def campaign_detail(cid: int, request: Request, db: Session = Depends(get_db)) -
             "start_date": start_local.date().isoformat() if start_local else "",
             "start_time": start_local.strftime("%H:%M") if start_local else "09:30",
             "next_steps": {t.id: cs.next_step(t) for t in c.targets},
+            "ready": cs.readiness(db, c),
             "now": utcnow(),
             "nav": "campaigns",
         },
@@ -153,7 +154,7 @@ async def campaign_schedule(cid: int, request: Request, db: Session = Depends(ge
         max_attempts=form_int(form, "max_attempts", 3) or 3,
         max_per_day=form_int(form, "max_per_day", 3) or 3,
     )
-    errors = sched.validate()
+    errors = sched.validate(previous_start=c.start_at)
     if errors:
         for e in errors:
             flash(request, e, "error")
@@ -292,6 +293,7 @@ def campaign_activate_form(cid: int, request: Request, db: Session = Depends(get
             "targets": targets,
             "approved": cs.approval_current(c),
             "start_local": to_local(c.start_at) if c.start_at else None,
+            "start_passed": bool(c.start_at and is_past(c.start_at)),
             "nav": "campaigns",
         },
     )
@@ -375,6 +377,9 @@ async def target_action(tid: int, action: str, request: Request, db: Session = D
             when: datetime = local_to_utc(date, time)
         except ValueError:
             flash(request, "Enter a valid date and time.", "error")
+            return redirect(back)
+        if is_past(when):
+            flash(request, f"That time has already passed — it is {local_now_label()} now. Pick a time from now onward.", "error")
             return redirect(back)
         t.retry_after = when
         cs._set_next(t)

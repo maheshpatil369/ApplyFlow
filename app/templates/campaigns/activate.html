@@ -28,7 +28,7 @@
     <section class="card card-body space-y-2 text-sm">
       <h2>Schedule</h2>
       <dl class="kv sm:grid-cols-[7rem_1fr]">
-        <dt>Start</dt><dd>{{ start_local.strftime("%d %b %Y, %H:%M") if start_local else "Now (on activation)" }} IST</dd>
+        <dt>Start</dt><dd>{% if start_local and not start_passed %}{{ start_local.strftime("%d %b %Y, %H:%M") }} {{ clock_now().tz }}{% elif start_passed %}Now — the chosen start time has passed{% else %}Now (on activation){% endif %}</dd>
         <dt>Follow-ups</dt><dd>{% if c.schedule_kind == "once" %}None (one-time){% else %}every {{ c.interval_days }} day{{ '' if c.interval_days == 1 else 's' }}, up to {{ c.max_attempts }} emails per thread{% endif %}</dd>
         <dt>Daily limit</dt><dd>{{ c.max_per_day }} for this campaign; {{ profile.daily_send_cap }} overall</dd>
         <dt>On reply</dt><dd>That thread stops{% if c.pause_recipient_on_reply %}; the recipient's other positions pause{% endif %}</dd>
@@ -38,6 +38,7 @@
       <input type="hidden" name="csrf_token" value="{{ csrf }}">
       <label class="flex items-start gap-2 text-sm"><input class="check mt-0.5" type="checkbox" name="confirm_activation" value="1" data-enables="#activate-btn" {% if blockers %}disabled{% endif %}>
         <span>I want ApplyFlow to send the approved emails above automatically on this schedule from my Gmail. I can pause, cancel or use the emergency stop at any time.</span></label>
+      <p class="help">Emails are sent by the server at the scheduled times. You can close this website — it keeps running.</p>
       <button id="activate-btn" class="btn-primary w-full" disabled data-busy="Activating…">{{ icon("repeat", "h-4 w-4") }} Activate automation</button>
       <a href="/campaigns/{{ c.id }}" class="btn-ghost w-full">Back to review</a>
     </form>

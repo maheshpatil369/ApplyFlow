@@ -14,10 +14,10 @@
             <details class="relative text-left"><summary class="btn-ghost btn-sm">Change date</summary>
               {% if t %}
               <form method="post" action="/campaign-threads/{{ t.id }}/reschedule" class="absolute left-0 z-10 mt-1 w-64 md:left-auto md:right-0 space-y-2 rounded-lg border border-slate-200 bg-surface p-3 shadow-pop"><input type="hidden" name="csrf_token" value="{{ csrf }}"><input type="hidden" name="back" value="/followups?tab={{ tab }}">
-                <label class="label" for="rd-{{ idx }}">Not before (IST)</label><div class="flex gap-1"><input class="input" type="date" id="rd-{{ idx }}" name="date" required min="{{ today.isoformat() }}"><input class="input w-24" type="time" name="time" value="09:30" aria-label="Time"></div><button class="btn-primary btn-sm w-full">Save</button></form>
+                <label class="label" for="rd-{{ idx }}">Not before (IST)</label><div class="flex gap-1"><input class="input" type="date" id="rd-{{ idx }}" name="date" required min="{{ today.isoformat() }}" data-future-date><input class="input w-24" type="time" name="time" value="09:30" aria-label="Time" data-future-time></div><button class="btn-primary btn-sm w-full">Save</button></form>
               {% else %}
               <form method="post" action="/followups/app/{{ app.id }}/schedule" class="absolute left-0 z-10 mt-1 w-56 md:left-auto md:right-0 space-y-2 rounded-lg border border-slate-200 bg-surface p-3 shadow-pop"><input type="hidden" name="csrf_token" value="{{ csrf }}"><input type="hidden" name="back" value="/followups?tab={{ tab }}">
-                <label class="label" for="md-{{ idx }}">Reminder date</label><input class="input" type="date" id="md-{{ idx }}" name="next_followup_on" value="{{ app.next_followup_on.isoformat() if app.next_followup_on else '' }}"><button class="btn-primary btn-sm w-full">Save</button></form>
+                <label class="label" for="md-{{ idx }}">Reminder date</label><input class="input" type="date" id="md-{{ idx }}" name="next_followup_on" value="{{ app.next_followup_on.isoformat() if app.next_followup_on else '' }}" min="{{ today.isoformat() }}" data-future-date><button class="btn-primary btn-sm w-full">Save</button></form>
               {% endif %}
             </details>
             {% if t and t.status not in ("completed", "stopped", "cancelled") %}

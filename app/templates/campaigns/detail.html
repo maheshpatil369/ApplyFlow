@@ -83,7 +83,7 @@
             {% if t.status not in ("completed", "stopped", "cancelled") %}
               <details class="relative"><summary class="btn-ghost btn-sm">Postpone</summary>
                 <form method="post" action="/campaign-threads/{{ t.id }}/reschedule" class="absolute right-0 z-10 mt-1 w-64 space-y-2 rounded-lg border border-slate-200 bg-surface p-3 shadow-pop"><input type="hidden" name="csrf_token" value="{{ csrf }}">
-                  <label class="label" for="pp-{{ t.id }}">Not before (IST)</label><div class="flex gap-1"><input class="input" type="date" id="pp-{{ t.id }}" name="date" required><input class="input w-24" type="time" name="time" value="09:30" aria-label="Time"></div><button class="btn-primary btn-sm w-full">Save</button></form></details>
+                  <label class="label" for="pp-{{ t.id }}">Not before (IST)</label><div class="flex gap-1"><input class="input" type="date" id="pp-{{ t.id }}" name="date" required data-future-date><input class="input w-24" type="time" name="time" value="09:30" aria-label="Time" data-future-time></div><button class="btn-primary btn-sm w-full">Save</button></form></details>
               <form method="post" action="/campaign-threads/{{ t.id }}/stop" data-confirm="Stop this thread? Its unsent emails are cancelled."><input type="hidden" name="csrf_token" value="{{ csrf }}"><button class="btn-ghost btn-sm text-red-700">Stop</button></form>
             {% endif %}
             {% if t.application_id %}<a href="/applications/{{ t.application_id }}" class="btn-ghost btn-sm">Timeline</a>{% endif %}
@@ -120,6 +120,18 @@
 
   <aside class="space-y-6">
     {% if not terminal %}
+    <section class="card" id="status">
+      <div class="card-header"><h2>Will it send on time?</h2>{% if ready.all_ok %}<span class="badge-green">all set</span>{% endif %}</div>
+      <div class="card-body space-y-3 text-sm">
+        <ul class="space-y-1.5">{% for i in ready.items %}
+          <li class="flex gap-2 {% if i.state == 'problem' %}text-red-700{% elif i.state == 'ok' %}text-slate-700{% else %}text-slate-500{% endif %}">
+            {% if i.state == 'ok' %}<span class="mt-0.5 text-emerald-600">{{ icon("check", "h-4 w-4") }}</span>{% elif i.state == 'problem' %}<span class="mt-0.5">{{ icon("x", "h-4 w-4") }}</span>{% else %}<span class="mt-0.5 inline-flex h-4 w-4 items-center justify-center"><span class="h-2 w-2 rounded-full bg-slate-300"></span></span>{% endif %}
+            <span>{{ i.label }}{% if i.detail %}<span class="block text-xs {% if i.state == 'problem' %}text-red-700{% else %}text-slate-500{% endif %}">{{ i.detail }}{% if i.href %} <a href="{{ i.href }}">Open</a>{% endif %}</span>{% endif %}</span></li>{% endfor %}</ul>
+        {% if ready.next_send_at and c.automation_enabled %}
+        <p class="rounded-lg bg-slate-50 p-3 text-xs text-slate-600"><strong class="text-slate-800">Next email: {{ ready.next_send_at | smartdt }} ({{ ready.next_send_at | until }}).</strong> The server sends it at that time — you don't need to keep this website open.</p>
+        {% endif %}
+      </div>
+    </section>
     <section class="card scroll-mt-20" id="approve">
       <div class="card-header"><h2>Review &amp; approve {{ help("approval") }}</h2></div>
       <div class="card-body space-y-3 text-sm">
@@ -164,7 +176,12 @@
             <div><label class="label" for="s-max">Max emails</label><input class="input" type="number" min="1" max="10" id="s-max" name="max_attempts" value="{{ c.max_attempts }}"></div>
           </div>
           <div><label class="label" for="s-day">Max emails per day {{ help("daily_limit") }}</label><input class="input" type="number" min="1" max="50" id="s-day" name="max_per_day" value="{{ c.max_per_day }}"></div>
-          <div><label class="label" for="s-start">Start (IST)</label><div class="flex gap-1"><input class="input min-w-0" type="date" id="s-start" name="start_date" value="{{ start_date }}"><input class="input w-32 shrink-0" type="time" name="start_time" value="{{ start_time }}" aria-label="Start time"></div></div>
+          {% if c.activated_at or s.sent %}
+          <div><p class="label">Started</p><p class="text-sm">{{ c.start_at | smartdt if c.start_at else "—" }}</p>
+            <input type="hidden" name="start_date" value="{{ start_date }}"><input type="hidden" name="start_time" value="{{ start_time }}"></div>
+          {% else %}
+          <div><label class="label" for="s-start">Start ({{ clock_now().tz }}) · only now or later</label><div class="flex gap-1"><input class="input min-w-0" type="date" id="s-start" name="start_date" value="{{ start_date }}" data-future-date><input class="input w-32 shrink-0" type="time" name="start_time" value="{{ start_time }}" aria-label="Start time" data-future-time></div></div>
+          {% endif %}
           <label class="flex items-start gap-2 text-sm"><input class="check mt-0.5" type="checkbox" name="pause_recipient_on_reply" value="1" {% if c.pause_recipient_on_reply %}checked{% endif %}>
             <span>When a recipient replies about one position, pause their other positions in this campaign too.</span></label>
           <button class="btn-secondary w-full">Save schedule</button>

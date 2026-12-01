@@ -15,7 +15,8 @@
   <script src="/static/js/htmx.min.js" defer></script>
   <script src="/static/js/app.js" defer></script>
 </head>
-<body class="h-full" hx-headers='{"X-CSRF-Token": "{{ csrf }}"}'>
+{% set clock = clock_now() %}
+<body class="h-full" hx-headers='{"X-CSRF-Token": "{{ csrf }}"}' data-server-now="{{ clock.ms }}" data-tz="{{ clock.tz_name }}" data-tz-label="{{ clock.tz }}">
 <a href="#main" class="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-lg focus:bg-surface focus:px-3 focus:py-2 focus:shadow-pop">Skip to content</a>
 {% if user %}
 {% set sections = [
@@ -46,9 +47,12 @@
 <div id="sidebar-backdrop" class="fixed inset-0 z-30 hidden bg-black/50 lg:hidden"></div>
 <aside id="sidebar" class="fixed inset-y-0 left-0 z-40 flex w-64 -translate-x-full flex-col border-r border-slate-200 bg-surface transition-transform lg:translate-x-0" aria-label="Main navigation">
   <div class="flex h-16 items-center gap-2.5 border-b border-slate-200/70 px-5">
-    <img src="/static/img/logo.svg" alt="" class="h-8 w-8">
-    <span class="text-lg font-semibold tracking-tight text-slate-900">ApplyFlow</span>
-    <button type="button" class="btn-ghost ml-auto p-1.5 lg:hidden" data-toggle-sidebar aria-label="Close menu">{{ icon("x") }}</button>
+    <img src="/static/img/logo.svg" alt="" class="h-8 w-8 shrink-0">
+    <div class="min-w-0 flex-1 leading-tight">
+      <span class="block text-lg font-semibold tracking-tight text-slate-900">ApplyFlow</span>
+      <time data-clock class="block truncate text-[11px] font-medium tabular-nums text-slate-500" title="Server time ({{ clock.tz_name }})"><span data-clock-date>{{ clock.date }}</span> · <span data-clock-time>{{ clock.time }}</span> <span class="text-slate-400">{{ clock.tz }}</span></time>
+    </div>
+    <button type="button" class="btn-ghost shrink-0 p-1.5 lg:hidden" data-toggle-sidebar aria-label="Close menu">{{ icon("x") }}</button>
   </div>
   <nav class="flex-1 overflow-y-auto px-3 pb-3">
     {% for title, items in sections %}
@@ -71,6 +75,7 @@
   <header class="sticky top-0 z-20 flex h-16 items-center gap-2 border-b border-slate-200 bg-surface/90 px-4 backdrop-blur sm:gap-3 sm:px-6">
     <button type="button" class="btn-ghost p-2 lg:hidden" data-toggle-sidebar aria-label="Open menu" aria-controls="sidebar" aria-expanded="false">{{ icon("menu") }}</button>
     <div class="min-w-0 flex-1 truncate text-sm text-slate-500">{% block crumbs %}{% endblock %}</div>
+    <time data-clock class="whitespace-nowrap text-[11px] font-medium tabular-nums text-slate-500 sm:text-xs lg:hidden" title="Server time ({{ clock.tz_name }})"><span data-clock-time>{{ clock.time }}</span> <span class="text-slate-400">{{ clock.tz }}</span></time>
     {% if gmail_state and gmail_state.refresh_token_enc and gmail_state.auth_error %}
       <a href="/settings#gmail" class="badge-red no-underline" title="Google rejected the stored authorization. Reconnect Gmail.">{{ icon("alert", "h-3.5 w-3.5") }}<span class="hidden sm:inline">Reconnect Gmail</span></a>
     {% endif %}

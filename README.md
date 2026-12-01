@@ -183,7 +183,7 @@ Everything is configured through environment variables or a `.env` file in the p
 | `SCHEDULER_ENABLED` | `true` | In-process scheduler (discovery, reminders, sync, campaign automation). Run it in exactly one process |
 | `DISCOVERY_HOUR` | `7` | Local hour for the daily discovery run |
 | `GMAIL_SYNC_MINUTES` | `15` | Minutes between reply/bounce syncs (5–120). A sync also runs right before any automated follow-up |
-| `CAMPAIGN_TICK_MINUTES` | `5` | Minutes between campaign-automation checks (1–60). Sends only for campaigns you approved and activated, with automation enabled in Settings and Live mode |
+| `CAMPAIGN_TICK_MINUTES` | `1` | Minutes between campaign-automation checks (1–60). The server runs them itself, with or without the website open. Sends only for campaigns you approved and activated, with automation enabled in Settings and Live mode ON |
 | `AUTO_MIGRATE` | `true` | Runs `alembic upgrade head` on startup |
 | `APPLYFLOW_CONTACT_EMAIL` | — | Optional contact added to the discovery User-Agent |
 | `MAX_RESUME_MB` / `MAX_IMPORT_MB` | `5` / `10` | Upload limits |
@@ -239,7 +239,7 @@ ApplyFlow sends through **your own** Gmail account using the official Gmail API.
 source .venv/bin/activate
 uvicorn app.main:app --reload            # http://127.0.0.1:8000
 ```
-- Background jobs run inside the app process: daily discovery at `DISCOVERY_HOUR`, a catch-up check every hour, follow-up reminders every hour, Gmail sync every `GMAIL_SYNC_MINUTES`, and the campaign scheduler every `CAMPAIGN_TICK_MINUTES`. **Only the campaign scheduler can send, and only campaigns you approved and activated** with automation enabled in Settings (off by default), the emergency stop off and Live mode on.
+- Background jobs run inside the app process: daily discovery at `DISCOVERY_HOUR`, a catch-up check every hour, follow-up reminders every hour, Gmail sync every `GMAIL_SYNC_MINUTES`, and the campaign scheduler every `CAMPAIGN_TICK_MINUTES` (default 1 minute). **Only the campaign scheduler can send, and only campaigns you approved and activated** with automation enabled in Settings (off by default), the emergency stop off and Live mode on.
 - To try the UI with labelled sample data, set `APPLYFLOW_DEMO_MODE=true` and run `python -m app.cli seed-demo`. Use a separate data dir and never use demo mode in production.
 
 Useful CLI commands: `discover`, `sync-gmail [--full]`, `mark-followups`, `backup`, `restore <zip>`, `rotate-keys`, `scheduler` (standalone process). Run `python -m app.cli -h` for the full list.
@@ -367,7 +367,7 @@ More detail: [docs/SECURITY.md](docs/SECURITY.md).
 
 ```bash
 pip install -r requirements-dev.txt
-pytest                 # 288 tests, no network access needed (Gmail and websites are mocked)
+pytest                 # 303 tests, no network access needed (Gmail and websites are mocked)
 ruff check . && ruff format --check .
 mypy app
 make build             # compiles CSS if npm exists, byte-compiles, migrates a scratch DB, checks config

@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import datetime
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -32,7 +32,7 @@ from app.models import (
 )
 from app.services import email_utils as eu
 from app.services import normalize as nz
-from app.services.common import add_event, audit, get_profile, local_to_utc
+from app.services.common import add_event, audit, get_profile, is_past, local_now_label, local_to_utc
 from app.services.company_research import company_jobs, find_or_create_company, normalize_domain
 from app.services.drafts import DraftError, auto_approve_resumes, create_draft, ensure_default_templates, render_draft_content
 from app.services.matching import find_job_for_title, match_job
@@ -100,7 +100,8 @@ class ScheduleInput:
     max_attempts: int = 3
     max_per_day: int = 3
 
-    def validate(self) -> list[str]:
+    def validate(self, previous_start: datetime | None = None) -> list[str]:
+        """Field checks. A start time must be from now onward; ``previous_start`` (when editing) may stay as it was."""
         errors = []
         if self.schedule_kind not in ("once", "interval"):
             errors.append("Choose a valid schedule.")
@@ -111,9 +112,12 @@ class ScheduleInput:
         if not 1 <= self.max_per_day <= 50:
             errors.append("Maximum emails per day must be between 1 and 50.")
         try:
-            self.start_at()
+            start = self.start_at()
         except ValueError:
             errors.append("Start date/time is not valid.")
+        else:
+            if start is not None and is_past(start) and not (previous_start and abs((start - previous_start).total_seconds()) < 60):
+                errors.append(f"The start time has already passed — it is {local_now_label()} now. Pick a time from now onward.")
         return errors
 
     def attempts(self) -> int:
@@ -567,13 +571,14 @@ def recently_contacted(db: Session, limit: int = 12) -> list[tuple[Contact, date
 
 
 def default_start(now: datetime | None = None) -> tuple[str, str]:
-    """Next sensible local start: today in 10 minutes (rounded), or tomorrow 09:30 if late in the day."""
-    from app.services.common import to_local
+    """Follows the current time: the first 5-minute mark that is at least 5 minutes from now (never in the past)."""
+    from datetime import UTC
+    from datetime import datetime as _dt
 
-    local = to_local(now or utcnow())
-    assert local is not None
-    if local.hour >= 19:
-        day = (local + timedelta(days=1)).date()
-        return day.isoformat(), "09:30"
-    soon = local + timedelta(minutes=10)
-    return soon.date().isoformat(), f"{soon.hour:02d}:{(soon.minute // 5) * 5:02d}"
+    from app.services.common import tz
+
+    base = now or utcnow()
+    seconds = int(base.replace(tzinfo=UTC).timestamp())
+    slot = ((seconds + 300 + 299) // 300) * 300  # time zone offsets are multiples of 5 minutes, so UTC marks are local marks too
+    local = _dt.fromtimestamp(slot, tz())
+    return local.date().isoformat(), f"{local.hour:02d}:{local.minute:02d}"

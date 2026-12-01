@@ -95,6 +95,46 @@ def since(value: datetime | None) -> str:
     return unit(secs // (365 * 86400), "year")
 
 
+def until(value: datetime | None) -> str:
+    """Countdown to a future moment: 'due now', 'in 12 minutes', 'in 3 hours', 'in 2 days'."""
+    if value is None:
+        return ""
+    from app.db import utcnow
+
+    secs = int((value - utcnow()).total_seconds())
+    if secs <= 60:
+        return "due now"
+
+    def unit(n: int, word: str) -> str:
+        return f"in {n} {word}{'' if n == 1 else 's'}"
+
+    if secs < 3600:
+        return unit(secs // 60, "minute")
+    if secs < 86400:
+        return unit(secs // 3600, "hour")
+    return unit(secs // 86400, "day")
+
+
+def clock_now() -> dict[str, object]:
+    """Server time in the configured zone for the header clock (the browser then ticks it, synced to this moment)."""
+    from datetime import UTC
+
+    from app.config import get_settings
+    from app.db import utcnow
+
+    now = utcnow()
+    local = to_local(now)
+    assert local is not None
+    hour = local.hour % 12 or 12
+    return {
+        "ms": int(now.replace(tzinfo=UTC).timestamp() * 1000),
+        "date": f"{local:%a}, {local.day} {local:%b}",
+        "time": f"{hour}:{local:%M} {'AM' if local.hour < 12 else 'PM'}",
+        "tz_name": get_settings().timezone,
+        "tz": local.tzname() or get_settings().timezone,
+    }
+
+
 def filesize(n: int | None) -> str:
     if not n:
         return "0 B"
@@ -194,6 +234,7 @@ def score_class(score: int) -> str:
 env.filters.update(
     smartdt=smartdt,
     since=since,
+    until=until,
     localdt=localdt,
     localdate=localdate,
     ago=ago,
@@ -259,4 +300,4 @@ HELP: dict[str, tuple[str, str]] = {
     ),
 }
 
-env.globals.update(qs=qs, HELP=HELP)
+env.globals.update(qs=qs, HELP=HELP, clock_now=clock_now)

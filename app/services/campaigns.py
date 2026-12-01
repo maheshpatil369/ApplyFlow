@@ -260,8 +260,8 @@ def activate(db: Session, campaign: OutreachCampaign, actor: str, ip: str = "") 
     campaign.status = "active"
     campaign.activated_at = now
     campaign.paused_reason = ""
-    if not campaign.start_at or campaign.start_at < now - timedelta(days=1):
-        campaign.start_at = now
+    if not campaign.start_at or campaign.start_at < now:
+        campaign.start_at = now  # the chosen start passed while you were reviewing: start now, never "in the past"
     for t in campaign.targets:
         if t.status in ("pending", "paused"):
             t.status = "active"
@@ -476,6 +476,122 @@ def _next_local_morning(now: datetime) -> datetime:
     return end + timedelta(hours=9) if end > now else now + timedelta(hours=12)
 
 
+def send_blocker(db: Session) -> str:
+    """Why automated sending cannot happen right now (account-wide), or '' when it can."""
+    profile = get_profile(db)
+    state = get_gmail_state(db)
+    if profile.automation_emergency_stop:
+        return "Emergency stop is on — nothing is sent automatically."
+    if not profile.automation_opt_in:
+        return "Campaign automation is turned off in Settings."
+    if profile.send_mode != "live":
+        mode = profile.send_mode.replace("_", " ")
+        return f"Waiting: Live mode is OFF (sending mode is '{mode}'). Turn Live ON with the switch in the header."
+    if not state.refresh_token_enc:
+        return "Waiting: Gmail is not connected."
+    if state.auth_error:
+        return "Waiting: Gmail authorization expired — reconnect Gmail, then resume the campaign."
+    return ""
+
+
+@dataclass
+class ReadinessItem:
+    state: str  # ok | todo | problem
+    label: str
+    detail: str = ""
+    href: str = ""
+
+
+@dataclass
+class Readiness:
+    items: list[ReadinessItem]
+    next_send_at: datetime | None
+    all_ok: bool
+
+
+def readiness(db: Session, campaign: OutreachCampaign) -> Readiness:
+    """Everything that must be true for this campaign to send by itself at its scheduled time — shown on the campaign page."""
+    from app.config import get_settings
+
+    settings, profile, state = get_settings(), get_profile(db), get_gmail_state(db)
+    live = campaign.automation_enabled  # once activated, a missing prerequisite is a problem, before that just a to-do
+    bad = "problem" if live else "todo"
+    now = utcnow()
+    items = [
+        ReadinessItem(
+            "ok" if profile.automation_opt_in else bad,
+            "Campaign automation is enabled",
+            "" if profile.automation_opt_in else "Turn it on in Settings.",
+            "/settings#automation",
+        ),
+        ReadinessItem(
+            "ok" if not profile.automation_emergency_stop else "problem",
+            "Emergency stop is off",
+            "" if not profile.automation_emergency_stop else "Release it in Settings.",
+            "/settings#automation",
+        ),
+        ReadinessItem(
+            "ok" if profile.send_mode == "live" else bad,
+            "Live mode is ON",
+            "" if profile.send_mode == "live" else "Switch Live ON with the toggle in the top bar.",
+            "",
+        ),
+        ReadinessItem(
+            "ok" if state.refresh_token_enc and not state.auth_error else bad,
+            "Gmail is connected",
+            ""
+            if state.refresh_token_enc and not state.auth_error
+            else ("Gmail authorization expired — reconnect." if state.auth_error else "Connect Gmail in Settings."),
+            "/settings#gmail",
+        ),
+        ReadinessItem(
+            "ok" if approval_current(campaign) else "todo",
+            "Emails are approved",
+            "" if approval_current(campaign) else "Approve the current emails.",
+            "#approve",
+        ),
+        ReadinessItem(
+            "ok" if campaign.status == "active" and campaign.automation_enabled else "todo",
+            "Campaign is activated",
+            "" if campaign.automation_enabled else "Activate the automated schedule.",
+            f"/campaigns/{campaign.id}/activate",
+        ),
+    ]
+    if not settings.scheduler_enabled:
+        items.append(
+            ReadinessItem(
+                "problem", "Server scheduler is running", "The scheduler is disabled on this server (SCHEDULER_ENABLED=false).", ""
+            )
+        )
+    elif campaign.automation_enabled and campaign.status == "active":
+        grace = timedelta(minutes=max(3, 3 * settings.campaign_tick_minutes))
+        fresh = (campaign.last_run_at is not None and now - campaign.last_run_at <= grace) or (
+            campaign.activated_at is not None and now - campaign.activated_at <= grace
+        )
+        items.append(
+            ReadinessItem(
+                "ok" if fresh else "problem",
+                "Server scheduler is running",
+                f"Checks every {settings.campaign_tick_minutes} minute(s), even when this website is closed."
+                if fresh
+                else "No check recorded recently — is the server running?",
+                "",
+            )
+        )
+    upcoming = [t.next_send_at for t in campaign.targets if t.status in ("pending", "active") and t.next_send_at]
+    return Readiness(items, min(upcoming) if upcoming else None, all(i.state == "ok" for i in items))
+
+
+def any_active(db: Session) -> bool:
+    """Cheap read-only check used every minute: is there any activated, automated campaign at all?"""
+    return (
+        db.scalar(
+            select(OutreachCampaign.id).where(OutreachCampaign.status == "active", OutreachCampaign.automation_enabled.is_(True)).limit(1)
+        )
+        is not None
+    )
+
+
 def anything_due(db: Session, now: datetime | None = None) -> bool:
     now = now or utcnow()
     return (
@@ -516,24 +632,13 @@ def process_due(db: Session, gmail_factory: GmailFactory | None = None, now: dat
         return TickReport(ran=False, note="Another process is running the campaign scheduler")
     try:
         now = now or utcnow()
-        profile = get_profile(db)
         campaigns = db.scalars(
             select(OutreachCampaign).where(OutreachCampaign.status == "active", OutreachCampaign.automation_enabled.is_(True))
         ).all()
         if not campaigns:
             report.note = "No active campaigns"
             return report
-        blocked = ""
-        if profile.automation_emergency_stop:
-            blocked = "Emergency stop is on — nothing is sent automatically."
-        elif not profile.automation_opt_in:
-            blocked = "Campaign automation is turned off in Settings."
-        elif profile.send_mode != "live":
-            blocked = f"Waiting: sending mode is '{profile.send_mode.replace('_', ' ')}'. Automated campaigns send only in Live mode."
-        elif not get_gmail_state(db).refresh_token_enc:
-            blocked = "Waiting: Gmail is not connected."
-        elif get_gmail_state(db).auth_error:
-            blocked = "Waiting: Gmail authorization expired — reconnect Gmail, then resume the campaign."
+        blocked = send_blocker(db)
         factory = gmail_factory or ds.default_gmail_factory
         for campaign in campaigns:
             campaign.last_run_at = now

@@ -114,9 +114,17 @@
     syncDependents();
   });
 
+  // Functions that can veto a submit (return true to block). Registered by features below (e.g. future-only scheduling).
+  var submitGuards = [];
+
   // Confirmation for destructive / irreversible forms: <form data-confirm="...">
   document.addEventListener("submit", function (e) {
     var form = e.target;
+    if (submitGuards.some(function (guard) { return guard(form); })) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      return;
+    }
     var msg = form.getAttribute && form.getAttribute("data-confirm");
     if (msg && !window.confirm(msg)) {
       e.preventDefault();
@@ -266,6 +274,129 @@
     });
     window.addEventListener("resize", function () { if (active) placeTooltip(active); });
     window.addEventListener("scroll", function () { if (active) placeTooltip(active); }, true);
+  });
+
+  // Server-synchronised clock + future-only scheduling.
+  // The clock shows the SERVER's time in the configured time zone (what schedules use), corrected for a wrong device clock.
+  // Inputs marked data-future-date / data-future-time (in the same form) cannot be set to a past moment.
+  onReady(function () {
+    var body = document.body;
+    var offset = 0;
+    var serverNow = parseInt(body.getAttribute("data-server-now") || "", 10);
+    if (!isNaN(serverNow)) offset = serverNow - Date.now();
+    var TZ = body.getAttribute("data-tz") || "Asia/Kolkata";
+    var TZ_LABEL = body.getAttribute("data-tz-label") || "";
+    var WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+    var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    var iso = null;
+    function pad(n) { return (n < 10 ? "0" : "") + n; }
+    function nowMs() { return Date.now() + offset; }
+    function zoned(ms) {
+      if (!iso) {
+        var opts = { year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" };
+        try { iso = new Intl.DateTimeFormat("en-CA", Object.assign({ timeZone: TZ }, opts)); } catch (_) { iso = new Intl.DateTimeFormat("en-CA", opts); }
+      }
+      var o = {};
+      iso.formatToParts(new Date(ms)).forEach(function (p) { o[p.type] = p.value; });
+      var y = +o.year, m = +o.month, d = +o.day, h = (+o.hour) % 24, mi = +o.minute;
+      return {
+        y: y, m: m, d: d, h: h, mi: mi, s: +o.second,
+        date: o.year + "-" + o.month + "-" + o.day,
+        time: pad(h) + ":" + pad(mi),
+        weekday: WEEKDAYS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()],
+        month: MONTHS[m - 1]
+      };
+    }
+    function clock12(z) { return (z.h % 12 || 12) + ":" + pad(z.mi) + " " + (z.h < 12 ? "AM" : "PM"); }
+
+    function tickClocks() {
+      var z = zoned(nowMs());
+      var dateText = z.weekday + ", " + z.d + " " + z.month;
+      var timeText = clock12(z);
+      document.querySelectorAll("[data-clock]").forEach(function (el) {
+        var d = el.querySelector("[data-clock-date]"), t = el.querySelector("[data-clock-time]");
+        if (d && d.textContent !== dateText) d.textContent = dateText;
+        if (t && t.textContent !== timeText) t.textContent = timeText;
+        el.setAttribute("title", dateText + " " + z.y + ", " + (z.h % 12 || 12) + ":" + pad(z.mi) + ":" + pad(z.s) + " " + (z.h < 12 ? "AM" : "PM") + " (" + (TZ_LABEL || TZ) + ")");
+      });
+    }
+    tickClocks();
+    window.setInterval(tickClocks, 1000);
+
+    // ---- future-only scheduling
+    function nextSlot() { return zoned(Math.ceil((nowMs() + 2 * 60000) / 300000) * 300000); }  // >= 2 min ahead, on a 5-minute mark
+    function noteFor(form) {
+      var el = form.querySelector("[data-future-note]");
+      if (!el) {
+        el = document.createElement("p");
+        el.setAttribute("data-future-note", "");
+        el.className = "help font-medium text-amber-700";
+        el.setAttribute("role", "status");
+        el.hidden = true;
+        var anchor = form.querySelector("[data-future-time]") || form.querySelector("[data-future-date]");
+        var host = anchor.closest(".flex") || anchor.parentNode;
+        host.parentNode.insertBefore(el, host.nextSibling);
+      }
+      return el;
+    }
+    // Returns true when a past value had to be corrected.
+    function enforce(form, announce) {
+      var dateEl = form.querySelector("[data-future-date]");
+      var timeEl = form.querySelector("[data-future-time]");
+      if (!dateEl) return false;
+      var z = zoned(nowMs());
+      dateEl.min = z.date;
+      if (timeEl) timeEl.min = dateEl.value === z.date ? z.time : "";
+      if (!dateEl.value) return false;                      // empty date = start as soon as the campaign is activated
+      var changed = false;
+      if (dateEl.value < z.date) { dateEl.value = z.date; changed = true; }
+      if (timeEl && dateEl.value === z.date) {
+        var earliest = zoned(nowMs() + 60000).time;          // must be later than the current minute
+        if (!timeEl.value || timeEl.value < earliest) {
+          var slot = nextSlot();
+          dateEl.value = slot.date; timeEl.value = slot.time; changed = true;
+        }
+      }
+      if (timeEl) timeEl.min = dateEl.value === z.date ? z.time : "";
+      if (changed && announce) {
+        var note = noteFor(form);
+        note.textContent = "That time has already passed (it is " + clock12(z) + (TZ_LABEL ? " " + TZ_LABEL : "") + " now), so it was moved to the next available time. Check it before saving.";
+        note.hidden = false;
+      }
+      return changed;
+    }
+    function futureForms() { return Array.prototype.slice.call(document.querySelectorAll("form")).filter(function (f) { return f.querySelector("[data-future-date]"); }); }
+
+    futureForms().forEach(function (form) { enforce(form, true); });
+    document.addEventListener("input", function (e) {
+      var t = e.target;
+      if (t.matches && t.matches("[data-future-date], [data-future-time]")) {
+        if (e.isTrusted) t.setAttribute("data-touched", "1");
+        var form = t.form; if (form) { var n = form.querySelector("[data-future-note]"); if (n) n.hidden = true; enforce(form, true); }
+      }
+    });
+    document.addEventListener("change", function (e) {
+      var t = e.target;
+      if (t.matches && t.matches("[data-future-date], [data-future-time]") && t.form) enforce(t.form, true);
+    });
+    // Keep "minimum" up to date; a default the user never touched follows the current time.
+    window.setInterval(function () {
+      futureForms().forEach(function (form) {
+        var touched = form.querySelector("[data-future-date][data-touched], [data-future-time][data-touched]");
+        enforce(form, !!touched);
+      });
+    }, 20000);
+    submitGuards.push(function (form) {
+      if (!form.querySelector || !form.querySelector("[data-future-date]")) return false;
+      var changed = enforce(form, true);
+      if (changed) {
+        var note = noteFor(form);
+        note.textContent += " Nothing was saved yet.";
+        var el = form.querySelector("[data-future-time]") || form.querySelector("[data-future-date]");
+        if (el && el.scrollIntoView) el.scrollIntoView({ block: "center" });
+      }
+      return changed;
+    });
   });
 
   // Typing suggestions: <input data-suggest="sg-positions"> reads its options from <datalist id="sg-positions">.

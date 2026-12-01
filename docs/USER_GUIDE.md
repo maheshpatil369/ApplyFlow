@@ -127,5 +127,13 @@ Click into a field such as *Hiring positions*, *Company*, *HR email*, *Skills* o
 up to 8 matches appear (your own data first, then common values). Use ↑/↓ and Enter (or Tab), or tap a suggestion; Esc
 closes the list. Fields that take several values (skills, cities, emails) complete the word you are typing.
 
-## 18. Theme
+## 18. Clock and scheduling
+The date and time under the ApplyFlow logo is the server's time in your time zone (IST) — the same clock all schedules
+use. Start times can only be **now or later**: if you pick a time that has passed, it moves to the next available time
+and says so. The default start follows the current time. Scheduled emails are sent **by the server**, within about a
+minute of their time, even when you are not on the website or your computer is off. The campaign page's **Will it send
+on time?** list shows what, if anything, would stop it (for example Live mode OFF, or Gmail needing a reconnect).
+If the server itself is down at the scheduled time, the email goes out as soon as it is back up.
+
+## 19. Theme
 The ◐ button in the top bar cycles **System → Light → Dark**; *System* follows your device setting.

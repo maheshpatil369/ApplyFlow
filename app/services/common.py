@@ -89,6 +89,18 @@ def local_to_utc(day: str | date, hhmm: str = "09:00") -> datetime:
     return local.astimezone(ZoneInfo("UTC")).replace(tzinfo=None)
 
 
+def is_past(dt: datetime) -> bool:
+    """True when a (naive UTC) moment is already behind us."""
+    return dt < utcnow()
+
+
+def local_now_label() -> str:
+    """e.g. '01 Dec 2026, 10:33 PM IST' (for validation messages)."""
+    local = datetime.now(tz())
+    hour = local.hour % 12 or 12
+    return f"{local:%d %b %Y}, {hour}:{local:%M} {'AM' if local.hour < 12 else 'PM'} {local.tzname() or ''}".strip()
+
+
 def to_local(dt: datetime | None) -> datetime | None:
     if dt is None:
         return None
