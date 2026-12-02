@@ -8,12 +8,12 @@
   <meta name="color-scheme" content="light dark">
   <title>{% block title %}ApplyFlow{% endblock %} · ApplyFlow</title>
   <link rel="icon" href="/static/img/favicon.svg" type="image/svg+xml">
-  <script src="/static/js/theme-init.js"></script>
-  <link rel="stylesheet" href="/static/css/app.css">
-  <link rel="stylesheet" href="/static/css/info-tooltips.css">
-  <link rel="stylesheet" href="/static/css/suggest.css">
-  <script src="/static/js/htmx.min.js" defer></script>
-  <script src="/static/js/app.js" defer></script>
+  <script src="{{ static_url('js/theme-init.js') }}"></script>
+  <link rel="stylesheet" href="{{ static_url('css/app.css') }}">
+  <link rel="stylesheet" href="{{ static_url('css/info-tooltips.css') }}">
+  <link rel="stylesheet" href="{{ static_url('css/suggest.css') }}">
+  <script src="{{ static_url('js/htmx.min.js') }}" defer></script>
+  <script src="{{ static_url('js/app.js') }}" defer></script>
 </head>
 {% set clock = clock_now() %}
 <body class="h-full" hx-headers='{"X-CSRF-Token": "{{ csrf }}"}' data-server-now="{{ clock.ms }}" data-tz="{{ clock.tz_name }}" data-tz-label="{{ clock.tz }}">

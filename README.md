@@ -368,7 +368,7 @@ More detail: [docs/SECURITY.md](docs/SECURITY.md).
 
 ```bash
 pip install -r requirements-dev.txt
-pytest                 # 329 tests, no network access needed (Gmail and websites are mocked)
+pytest                 # 332 tests, no network access needed (Gmail and websites are mocked)
 ruff check . && ruff format --check .
 mypy app
 make build             # compiles CSS if npm exists, byte-compiles, migrates a scratch DB, checks config

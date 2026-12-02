@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 from datetime import date, datetime
 from pathlib import Path
 from urllib.parse import urlencode
@@ -12,6 +13,8 @@ from markupsafe import Markup, escape
 from app.services.common import local_today, to_local
 
 TEMPLATE_DIR = Path(__file__).resolve().parent / "templates"
+STATIC_DIR = Path(__file__).resolve().parent / "static"
+_static_tokens: dict[str, tuple[tuple[int, int], str]] = {}
 templates = Jinja2Templates(directory=str(TEMPLATE_DIR))
 env = templates.env
 
@@ -93,6 +96,22 @@ def since(value: datetime | None) -> str:
     if secs < 365 * 86400:
         return unit(secs // (30 * 86400), "month")
     return unit(secs // (365 * 86400), "year")
+
+
+def static_url(path: str) -> str:
+    """``/static/<path>?v=<content hash>``: when a file changes its URL changes, so a browser can never keep running an
+    old script or stylesheet from its cache (which made new buttons look "dead")."""
+    file = STATIC_DIR / path
+    try:
+        st = file.stat()
+    except OSError:
+        return f"/static/{path}"
+    stamp = (st.st_mtime_ns, st.st_size)
+    cached = _static_tokens.get(path)
+    if cached is None or cached[0] != stamp:
+        cached = (stamp, hashlib.sha256(file.read_bytes()).hexdigest()[:10])
+        _static_tokens[path] = cached
+    return f"/static/{path}?v={cached[1]}"
 
 
 def until(value: datetime | None) -> str:
@@ -300,4 +319,4 @@ HELP: dict[str, tuple[str, str]] = {
     ),
 }
 
-env.globals.update(qs=qs, HELP=HELP, clock_now=clock_now)
+env.globals.update(qs=qs, HELP=HELP, clock_now=clock_now, static_url=static_url)

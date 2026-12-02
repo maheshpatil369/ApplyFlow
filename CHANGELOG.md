@@ -59,6 +59,9 @@ Details, the list of issues found and the Railway upgrade steps: [docs/UPGRADE.m
 - A start time that passes while you review a campaign now means "start now" at activation.
 
 ### Fixed
+- **New buttons could look dead after an update** (e.g. Quick Send did nothing): static files had no cache headers, so a
+  browser could keep running an old `app.js` while the page HTML was new. Scripts and stylesheets are now loaded from
+  content-hashed URLs (`app.js?v=…`, cached for a year, impossible to be stale); unversioned static URLs always revalidate.
 - Several `back=` redirects after form posts accepted `//host`-style paths; all now go through one same-site check.
 - Gmail sync stuck forever on a deleted message; full-resync errors not recorded; wrong reply timestamps (timezone);
   Gmail-draft-sent detection with a new Message-ID; replies in a new thread missed; expired authorization not surfaced.

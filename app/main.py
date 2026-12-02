@@ -89,7 +89,9 @@ def create_app() -> FastAPI:
         h.setdefault("Cross-Origin-Opener-Policy", "same-origin")
         if settings.cookie_secure:
             h.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
-        if not request.url.path.startswith("/static/"):
+        if request.url.path.startswith("/static/"):
+            h.setdefault("Cache-Control", "public, max-age=31536000, immutable" if request.query_params.get("v") else "no-cache")
+        else:
             h.setdefault("Cache-Control", "no-store")
         return response
 

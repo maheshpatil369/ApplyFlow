@@ -51,6 +51,11 @@ could not be sent. Migration `0003` adds `resumes.file_data` (the PDF is now als
 (the resume keeps its id, so campaigns and drafts stay linked). From then on, redeploys can't lose them.
 **Settings → Resume check → Approve all** stops ApplyFlow from asking you to choose a resume when matching is unsure.
 
+## 3c. Cache-proof static files
+`app.js`, `app.css`, `htmx.min.js`, … are now referenced as `/static/js/app.js?v=<content hash>`. After a deploy every
+browser fetches the new files on its next page load (no hard refresh needed); unchanged files stay cached for a year.
+Pages themselves remain `no-store`. If you run a CDN in front of the app, no purge is needed either.
+
 ## 3b. Website version in Settings
 Migration `0004` adds `app_releases`. On each start the app compares its build identity with the last release and,
 if new, records the next number — shown at the bottom of **Settings** as **v0.1, v0.2, …** with the deploy time.
@@ -96,7 +101,7 @@ createdb applyflow_rehearsal && pg_restore --no-owner --dbname applyflow_rehears
 DATABASE_URL=postgresql+psycopg://localhost/applyflow_rehearsal APPLYFLOW_DATA_DIR=$(mktemp -d) .venv/bin/python -m app.cli init-db
 
 # 4) Check locally, then deploy (Railway builds the Dockerfile from the pushed branch)
-make check                      # lint + types + 329 tests + build (no network, no production DB)
+make check                      # lint + types + 332 tests + build (no network, no production DB)
 git push origin main            # or: railway up
 
 # 5) Verify on the server (migrations ran on start because AUTO_MIGRATE=true)
@@ -121,7 +126,7 @@ Keep **one** replica and one uvicorn worker (the Dockerfile already uses `--work
 brief overlap during a deploy safe, but don't scale the service horizontally.
 
 ## 6. Test results (this upgrade)
-* `pytest`: **329 passed** (172 existing + 157 new, incl. 6 for resume storage / resume check mode, 10 for the version feature, 18 for the Live toggle and typing suggestions, 15 for the clock and future-only scheduling, 26 for Quick Send; outreach & campaigns 30, company research/SSRF/matching 31, Gmail
+* `pytest`: **332 passed** (172 existing + 160 new, incl. 6 for resume storage / resume check mode, 10 for the version feature, 18 for the Live toggle and typing suggestions, 15 for the clock and future-only scheduling, 26 for Quick Send, 3 for cache-proof static files; outreach & campaigns 30, company research/SSRF/matching 31, Gmail
   fixes 11, web flows 10). No network: Gmail, websites and ATS APIs are mocked; no real email is sent.
 * `ruff check .` clean · `ruff format --check .` clean · `mypy app` clean · `make build` OK.
 * Migration `0002`: SQLite (copy of your local DB + fresh) and PostgreSQL 18 — data preserved, schema = models, downgrade OK.

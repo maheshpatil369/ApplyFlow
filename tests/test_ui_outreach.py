@@ -242,7 +242,7 @@ def test_dashboard_and_theme_assets(auth_client) -> None:  # type: ignore[no-unt
         "Campaign performance",
     ):
         assert label in html, label
-    assert '<script src="/static/js/theme-init.js"></script>' in html and "data-theme-toggle" in html
+    assert re.search(r'<script src="/static/js/theme-init\.js\?v=[0-9a-f]{10}"></script>', html) and "data-theme-toggle" in html
     css = auth_client.get("/static/css/app.css").text
     assert "html.dark" in css and "--c-surface" in css
 
