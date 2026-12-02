@@ -149,6 +149,44 @@ def create_app() -> FastAPI:
     ):
         app.include_router(module.router)
 
+    # Installable web app (Add to Home Screen). Served from the root so the service worker controls every page.
+    @app.get("/manifest.webmanifest", include_in_schema=False)
+    def manifest() -> JSONResponse:
+        icons = [
+            {"src": "/static/img/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+            {"src": "/static/img/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+            {"src": "/static/img/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"},
+        ]
+        data = {
+            "name": "ApplyFlow",
+            "short_name": "ApplyFlow",
+            "description": "Job discovery, company research and personal outreach emails.",
+            "id": "/",
+            "start_url": "/",
+            "scope": "/",
+            "display": "standalone",
+            "orientation": "any",
+            "background_color": "#f8fafc",
+            "theme_color": "#2548ea",
+            "icons": icons,
+        }
+        return JSONResponse(data, media_type="application/manifest+json", headers={"Cache-Control": "public, max-age=3600"})
+
+    @app.get("/sw.js", include_in_schema=False)
+    def service_worker() -> Response:
+        # Network only: private pages are never cached. Offline, page loads get a short notice instead of an error.
+        js = (
+            "self.addEventListener('install',e=>self.skipWaiting());"
+            "self.addEventListener('activate',e=>e.waitUntil(self.clients.claim()));"
+            "self.addEventListener('fetch',e=>{if(e.request.mode!=='navigate')return;"
+            "e.respondWith(fetch(e.request).catch(()=>new Response("
+            '\'<!doctype html><meta name=viewport content="width=device-width,initial-scale=1"><title>Offline</title>'
+            '<body style="font:16px system-ui;padding:2rem;text-align:center"><h1>You\\\'re offline</h1>'
+            "<p>ApplyFlow needs a connection. Check your network and pull down to retry.</p>',"
+            "{headers:{'Content-Type':'text/html; charset=utf-8'}})))});"
+        )
+        return Response(js, media_type="text/javascript", headers={"Cache-Control": "no-cache", "Service-Worker-Allowed": "/"})
+
     @app.get("/healthz", include_in_schema=False)
     def healthz() -> JSONResponse:
         return JSONResponse({"status": "ok"})

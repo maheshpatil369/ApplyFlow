@@ -72,7 +72,7 @@
         <td><span class="{{ m.classification | badge }}">{{ m.classification.replace('_', ' ') }}</span>{% if m.manually_corrected %} <span class="text-xs text-slate-400">(manual)</span>{% endif %}<p class="text-xs text-slate-500">{{ m.classification_reason }}</p></td>
         <td class="hidden text-xs md:table-cell">{{ m.received_at | localdt }}</td>
         <td><form method="post" action="/inbound/{{ m.id }}/classify" class="flex gap-1"><input type="hidden" name="csrf_token" value="{{ csrf }}">
-          <select class="select py-1 text-xs" name="label" aria-label="Classification">{% for c in classes %}<option {% if c == m.classification %}selected{% endif %}>{{ c }}</option>{% endfor %}</select><button class="btn-secondary btn-sm">Set</button></form></td></tr>
+          <select class="select py-1 text-base sm:text-xs" name="label" aria-label="Classification">{% for c in classes %}<option {% if c == m.classification %}selected{% endif %}>{{ c }}</option>{% endfor %}</select><button class="btn-secondary btn-sm">Set</button></form></td></tr>
     {% endfor %}</tbody></table></div>
   {% else %}<div class="p-5">{{ empty("No replies or bounces detected yet", "Sync reads only threads of emails you sent, replies from addresses you emailed, and mail-server bounce notices.", None, None, "inbox") }}</div>{% endif %}
 </section>

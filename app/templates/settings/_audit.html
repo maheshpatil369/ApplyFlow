@@ -5,7 +5,7 @@
   <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/70 px-4 py-2.5 text-xs text-slate-500 sm:px-5">
     <span>{% if audit_total %}Showing <strong class="text-slate-700">{{ (f.page - 1) * audit_page_size + 1 }}–{{ [f.page * audit_page_size, audit_total] | min }}</strong> of <strong class="text-slate-700">{{ "{:,}".format(audit_total) }}</strong>{% if f.active %} matching{% endif %}{% else %}No matching entries{% endif %}
       · {{ "{:,}".format(audit_all) }} entr{{ 'y' if audit_all == 1 else 'ies' }} kept in total</span>
-    {% if audit_total %}<a class="btn-ghost btn-sm" data-same-tab href="/settings/audit.csv?{{ qs(f.params(page='')) }}">{{ icon("download", "h-4 w-4") }} Download CSV{% if f.active %} (filtered){% endif %}</a>{% endif %}
+    {% if audit_total %}<a class="btn-ghost btn-sm" href="/settings/audit.csv?{{ qs(f.params(page='')) }}">{{ icon("download", "h-4 w-4") }} Download CSV{% if f.active %} (filtered){% endif %}</a>{% endif %}
   </div>
   {% if audit_rows %}
   <div class="table-wrap"><table class="table">

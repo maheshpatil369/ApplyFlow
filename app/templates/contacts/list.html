@@ -6,7 +6,7 @@
 {{ sg("companies") }}{{ sg("contact_titles") }}
 <div class="mb-5 flex flex-wrap items-end justify-between gap-3">
   <div><h1>Contact Import</h1><p class="mt-1 text-sm text-slate-500">Import HR contacts or job leads. Imports never send anything.</p></div>
-  <div class="flex gap-2"><a class="btn-secondary btn-sm" href="/export/contacts.csv" data-same-tab>Export CSV</a><a class="btn-secondary btn-sm" href="/export/contacts.xlsx" data-same-tab>Export XLSX</a></div>
+  <div class="flex gap-2"><a class="btn-secondary btn-sm" href="/export/contacts.csv">Export CSV</a><a class="btn-secondary btn-sm" href="/export/contacts.xlsx">Export XLSX</a></div>
 </div>
 <div class="grid gap-6 lg:grid-cols-2">
   <form method="post" action="/contacts/upload" enctype="multipart/form-data" class="card card-body space-y-4">

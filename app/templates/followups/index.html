@@ -36,7 +36,7 @@
   <div class="card-header">
     <label class="flex items-center gap-2 text-sm"><input class="check" type="checkbox" data-select-all="app_ids"> Select all eligible</label>
     <div class="flex flex-wrap items-center gap-2">
-      {% if templates %}<select class="select py-1.5 text-xs" name="template_id" aria-label="Follow-up template">{% for t in templates %}<option value="{{ t.id }}">{{ t.name }}</option>{% endfor %}</select>{% endif %}
+      {% if templates %}<select class="select py-1.5 text-base sm:text-xs" name="template_id" aria-label="Follow-up template">{% for t in templates %}<option value="{{ t.id }}">{{ t.name }}</option>{% endfor %}</select>{% endif %}
       <button class="btn-primary btn-sm">Create {{ interval }}-day follow-up drafts</button>
     </div>
   </div>

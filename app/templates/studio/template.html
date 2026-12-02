@@ -12,7 +12,7 @@
       <div><label class="label" for="kind">Kind</label><select class="select" id="kind" name="kind">{% for k in kinds %}<option {% if k == t.kind %}selected{% endif %}>{{ k }}</option>{% endfor %}</select></div>
     </div>
     <div><label class="label" for="subject">Subject</label><input class="input" id="subject" name="subject" value="{{ t.subject }}" required></div>
-    <div><label class="label" for="body">Body</label><textarea class="textarea font-mono text-xs" id="body" name="body" rows="16" required data-wordcount="#tpl-wc">{{ t.body }}</textarea><p id="tpl-wc" class="help"></p></div>
+    <div><label class="label" for="body">Body</label><textarea class="textarea font-mono text-base sm:text-xs" id="body" name="body" rows="16" required data-wordcount="#tpl-wc">{{ t.body }}</textarea><p id="tpl-wc" class="help"></p></div>
     <fieldset class="rounded-lg border border-slate-200 p-4"><legend class="px-1 text-sm font-medium">Live preview with your profile</legend>
       <div class="grid gap-3 sm:grid-cols-2">
         <input class="input" name="sample_company" placeholder="Sample company" aria-label="Sample company">

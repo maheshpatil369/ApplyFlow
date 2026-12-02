@@ -43,7 +43,7 @@ PAGES = [
 def test_pages_render(auth_client, path: str) -> None:  # type: ignore[no-untyped-def]
     r = auth_client.get(path)
     assert r.status_code == 200, r.text[:300]
-    assert '<meta name="viewport" content="width=device-width, initial-scale=1">' in r.text
+    assert '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">' in r.text
     assert "data-toggle-sidebar" in r.text  # mobile navigation control
     assert 'aria-label="Main navigation"' in r.text
 

@@ -45,3 +45,16 @@ def test_cache_headers(auth_client) -> None:  # type: ignore[no-untyped-def]
     assert auth_client.get("/").headers["cache-control"] == "no-store"  # pages are never cached
     etag = auth_client.get("/static/js/app.js").headers["etag"]
     assert auth_client.get("/static/js/app.js", headers={"If-None-Match": etag}).status_code == 304  # revalidation is cheap
+
+
+def test_installable_app_manifest_and_service_worker(client) -> None:  # type: ignore[no-untyped-def]
+    m = client.get("/manifest.webmanifest")
+    assert m.status_code == 200 and m.headers["content-type"].startswith("application/manifest+json")
+    data = m.json()
+    assert data["display"] == "standalone" and data["start_url"] == "/"
+    for icon in data["icons"]:
+        assert client.get(icon["src"]).status_code == 200
+    sw = client.get("/sw.js")
+    assert sw.status_code == 200 and "javascript" in sw.headers["content-type"] and "caches" not in sw.text  # nothing cached
+    page = client.get("/login").text
+    assert 'rel="manifest"' in page and "viewport-fit=cover" in page and "apple-touch-icon" in page

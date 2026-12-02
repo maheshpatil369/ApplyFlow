@@ -35,18 +35,39 @@
     else document.addEventListener("DOMContentLoaded", fn);
   }
 
-  // Open every link in a new tab. Stays in the current tab: in-page "#" links, links htmx handles
-  // (it calls preventDefault first), links with an explicit target, and file downloads
-  // (marked with `download` or `data-same-tab`).
+  // Installed app (Add to Home Screen): a network-only service worker, so Chrome offers "Install" and offline shows a notice.
+  if ("serviceWorker" in navigator && window.isSecureContext) {
+    window.addEventListener("load", function () { navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(function () {}); });
+  }
+
+  // Phones: tables turn into cards (see .table in input.css). Each cell gets its column name as data-label.
+  function labelTables(root) {
+    (root || document).querySelectorAll("table.table").forEach(function (table) {
+      var heads = [];
+      table.querySelectorAll("thead th").forEach(function (th) {
+        var span = parseInt(th.getAttribute("colspan") || "1", 10) || 1;
+        for (var i = 0; i < span; i++) heads.push((th.textContent || "").trim());
+      });
+      if (!heads.length) return;
+      table.querySelectorAll("tbody tr").forEach(function (tr) {
+        var col = 0;
+        Array.prototype.forEach.call(tr.children, function (td) {
+          if (!td.hasAttribute("data-label")) td.setAttribute("data-label", heads[col] || "");
+          col += parseInt(td.getAttribute("colspan") || "1", 10) || 1;
+        });
+      });
+    });
+  }
+  onReady(function () { labelTables(document); });
+  document.addEventListener("htmx:afterSettle", function (e) { labelTables(e.target && e.target.parentNode ? e.target.parentNode : document); });
+
+  // Links to other websites open in a new tab; ApplyFlow's own links stay in the same tab.
   document.addEventListener("click", function (e) {
     if (e.defaultPrevented || e.button !== 0) return;
     var a = e.target.closest && e.target.closest("a[href]");
-    if (!a || a.hasAttribute("target") || a.hasAttribute("download") || a.hasAttribute("data-same-tab")) return;
-    var href = a.getAttribute("href");
-    if (!href || href.charAt(0) === "#" || /^(javascript|mailto|tel):/i.test(href)) return;
-    if (a.hash && a.pathname === location.pathname && a.search === location.search) return;  // same page, other section
+    if (!a || a.hasAttribute("target") || !/^https?:$/.test(a.protocol) || a.origin === location.origin) return;
     a.setAttribute("target", "_blank");
-    if (!a.relList.contains("noopener")) a.relList.add("noopener");
+    a.relList.add("noopener", "noreferrer");
   });
 
   onReady(function () {

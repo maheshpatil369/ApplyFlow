@@ -11,7 +11,7 @@
 - **Send queue with toast notifications**: "Send" creates the draft right away (all Quick Send checks apply) and sends
   it about 60 s later, one at a time. Toasts at the bottom right show research progress, the countdown, your place in
   the queue, Send now / Cancel, and the result. An email edited during the wait is not sent unseen.
-- All links open in a new tab (downloads and in-page links excepted).
+- Links to other websites open in a new tab; ApplyFlow pages stay in the same tab.
 
 ## 1.1.0 — 2026-12-01
 HR outreach, company research and opt-in campaign automation; Gmail reliability fixes; theme and UI redesign.

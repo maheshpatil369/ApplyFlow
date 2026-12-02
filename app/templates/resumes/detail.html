@@ -6,7 +6,7 @@
 <div class="mb-5 flex flex-wrap items-start justify-between gap-3">
   <div><h1>{{ r.label }}</h1><p class="mt-1 text-sm text-slate-500">{{ r.original_filename }} · {{ r.size_bytes | filesize }} · uploaded {{ r.created_at | localdate }} · SHA-256 <code class="text-xs">{{ r.sha256[:12] }}…</code></p></div>
   <div class="flex gap-2">
-    {% if available %}<a class="btn-secondary" href="/resumes/{{ r.id }}/download" data-same-tab>Download</a>{% endif %}
+    {% if available %}<a class="btn-secondary" href="/resumes/{{ r.id }}/download">Download</a>{% endif %}
     <form method="post" action="/resumes/{{ r.id }}/reparse"><input type="hidden" name="csrf_token" value="{{ csrf }}"><button class="btn-secondary">Re-parse</button></form>
     <form method="post" action="/resumes/{{ r.id }}/delete" data-confirm="Delete this resume and its file permanently?"><input type="hidden" name="csrf_token" value="{{ csrf }}"><button class="btn-danger">Delete</button></form>
   </div>

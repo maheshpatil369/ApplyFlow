@@ -5,7 +5,7 @@
 {% block content %}
 <div class="mb-6 flex flex-wrap items-end justify-between gap-3">
   <div><h1>Analytics</h1><p class="mt-1 text-sm text-slate-500">Measured values from your own data. Nothing here is estimated.</p></div>
-  <div class="flex gap-2"><a class="btn-secondary btn-sm" href="/export/analytics.csv" data-same-tab>Export CSV</a><a class="btn-secondary btn-sm" href="/export/analytics.xlsx" data-same-tab>Export XLSX</a></div>
+  <div class="flex gap-2"><a class="btn-secondary btn-sm" href="/export/analytics.csv">Export CSV</a><a class="btn-secondary btn-sm" href="/export/analytics.xlsx">Export XLSX</a></div>
 </div>
 {% if not a.has_data %}
   {{ empty("No data yet", "Metrics appear after discovery runs and once you send application emails.", "/sources", "Add a source", "chart") }}

@@ -2,7 +2,15 @@
 <html lang="en" class="h-full">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0f172a" media="(prefers-color-scheme: dark)">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="ApplyFlow">
+  <link rel="apple-touch-icon" href="/static/img/icon-180.png">
   <meta name="htmx-config" content='{"includeIndicatorStyles": false, "allowEval": false, "allowScriptTags": false}'>
   <meta name="robots" content="noindex, nofollow">
   <meta name="color-scheme" content="light dark">
@@ -66,20 +74,23 @@
     {% endfor %}
   </nav>
   <div class="border-t border-slate-200/70 p-3 text-xs text-slate-500">
-    <div class="flex items-center justify-between gap-2">
-      <span class="truncate">Signed in as <strong class="text-slate-700">{{ user.username }}</strong></span>
-      <form method="post" action="/logout"><input type="hidden" name="csrf_token" value="{{ csrf }}"><button class="btn-ghost btn-sm">Log out</button></form>
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <span class="min-w-0 flex-1 basis-full truncate sm:basis-auto">Signed in as <strong class="text-slate-700">{{ user.username }}</strong></span>
+      <button type="button" class="btn-ghost btn-sm sm:hidden" data-theme-toggle aria-label="Theme"><span data-theme-icon aria-hidden="true">◐</span><span data-theme-label>System</span></button>
+      <form method="post" action="/logout"><input type="hidden" name="csrf_token" value="{{ csrf }}"><button class="btn-ghost btn-sm whitespace-nowrap">Log out</button></form>
     </div>
   </div>
 </aside>
 <div class="lg:pl-64">
-  <header class="sticky top-0 z-20 flex h-16 items-center gap-2 border-b border-slate-200 bg-surface/90 px-4 backdrop-blur sm:gap-3 sm:px-6">
+  <header class="safe-top sticky top-0 z-20 flex min-h-16 items-center gap-1.5 border-b border-slate-200 bg-surface/90 px-4 backdrop-blur sm:gap-3 sm:px-6">
     <button type="button" class="btn-ghost p-2 lg:hidden" data-toggle-sidebar aria-label="Open menu" aria-controls="sidebar" aria-expanded="false">{{ icon("menu") }}</button>
-    <div class="min-w-0 flex-1 truncate text-sm text-slate-500">{% block crumbs %}{% endblock %}</div>
-    <time data-clock class="whitespace-nowrap text-[11px] font-medium tabular-nums text-slate-500 sm:text-xs lg:hidden" title="Server time ({{ clock.tz_name }})"><span data-clock-time>{{ clock.time }}</span> <span class="text-slate-400">{{ clock.tz }}</span></time>
+    <div class="min-w-0 flex-1 truncate text-sm text-slate-500"><span class="hidden sm:inline">{% block crumbs %}{% endblock %}</span></div>
+    <time data-clock class="hidden whitespace-nowrap text-xs font-medium tabular-nums text-slate-500 sm:inline lg:hidden" title="Server time ({{ clock.tz_name }})"><span data-clock-time>{{ clock.time }}</span> <span class="text-slate-400">{{ clock.tz }}</span></time>
     {% if gmail_state and gmail_state.refresh_token_enc and gmail_state.auth_error %}
       <a href="/settings#gmail" class="badge-red no-underline" title="Google rejected the stored authorization. Reconnect Gmail.">{{ icon("alert", "h-3.5 w-3.5") }}<span class="hidden sm:inline">Reconnect Gmail</span></a>
     {% endif %}
+    <button type="button" class="btn-ghost shrink-0 p-2 sm:hidden" data-open-dialog="smart-email" hx-get="/smart-email" hx-target="#smart-email-body" hx-swap="innerHTML" aria-haspopup="dialog" aria-label="Smart Email" title="Smart Email">{{ icon("sparkle", "h-5 w-5") }}</button>
+    <button type="button" class="btn-ghost shrink-0 p-2 sm:hidden" data-open-dialog="quick-send" hx-get="/quick-send" hx-target="#quick-send-body" hx-swap="innerHTML" aria-haspopup="dialog" aria-label="Quick Send" title="Quick Send">{{ icon("send", "h-5 w-5") }}</button>
     <button type="button" class="btn-secondary btn-sm hidden shrink-0 sm:inline-flex" data-open-dialog="smart-email" hx-get="/smart-email" hx-target="#smart-email-body" hx-swap="innerHTML" aria-haspopup="dialog" title="Research a company and write a personal email">{{ icon("sparkle", "h-4 w-4") }} Smart Email</button>
     <button type="button" class="btn-primary btn-sm hidden shrink-0 sm:inline-flex" data-open-dialog="quick-send" hx-get="/quick-send" hx-target="#quick-send-body" hx-swap="innerHTML" aria-haspopup="dialog">{{ icon("send", "h-4 w-4") }} Quick Send</button>
     {% if profile %}
@@ -105,14 +116,14 @@
         </button>
       </form>
     {% endif %}
-    <button type="button" class="btn-ghost p-2" data-theme-toggle aria-label="Theme">
+    <button type="button" class="btn-ghost hidden p-2 sm:inline-flex" data-theme-toggle aria-label="Theme">
       <span data-theme-icon aria-hidden="true">◐</span><span class="hidden text-xs xl:inline" data-theme-label>System</span>
     </button>
   </header>
   {% if settings.demo_mode %}
   <div class="border-b border-amber-200 bg-amber-50 px-6 py-2 text-center text-xs font-medium text-amber-900">Demo mode — the data shown is clearly marked example data. Sending is disabled for demo contacts.</div>
   {% endif %}
-  <main id="main" class="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+  <main id="main" class="safe-bottom mx-auto max-w-7xl px-4 py-5 sm:px-6 sm:py-6 lg:px-8">
     {% include "partials/flashes.html" %}
     {% block content %}{% endblock %}
   </main>

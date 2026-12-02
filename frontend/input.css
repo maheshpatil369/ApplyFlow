@@ -273,6 +273,57 @@
   .page-head { @apply mb-6 flex flex-wrap items-end justify-between gap-3; }
   .page-sub { @apply mt-1 max-w-3xl text-sm text-slate-500; }
   .spinner { @apply inline-block h-4 w-4 animate-spin rounded-full border-2 border-current border-r-transparent align-[-2px]; }
+
+  /* ---------------------------------------------------------------- phones & the installed app */
+  /* Grid and flex children may shrink below their content, so a long title can never push the page sideways. */
+  .grid > *, .flex-1 { min-width: 0; }
+  pre, code { overflow-wrap: anywhere; white-space: pre-wrap; }
+  img, svg, canvas, video { max-width: 100%; }
+
+  @media (max-width: 639.98px) {
+    /* 16px text in fields: iOS zooms the whole page when a smaller field is focused. */
+    .input, .textarea, .select, select, input[type="text"], input[type="email"], input[type="search"], input[type="number"],
+    input[type="date"], input[type="time"], input[type="password"], input[type="url"], textarea { font-size: 16px; }
+    /* Comfortable tap targets. */
+    .btn { min-height: 2.5rem; }
+    .btn-sm { min-height: 2.25rem; }
+    .page-head > * { max-width: 100%; }
+    .modal { width: calc(100% - 1rem); max-height: calc(100dvh - 1rem - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
+    .btn { white-space: normal; text-align: center; }
+
+    /* Tables become a list of cards: one row = one card, each cell labelled with its column (data-label, set by
+       app.js from the table header). Columns hidden on phones with `hidden md:table-cell` stay hidden. */
+    table.table, table.table tbody { display: block; width: 100%; min-width: 0; }
+    .table thead { display: none; }
+    .table tr { display: flex; flex-wrap: wrap; align-items: flex-start; gap: .35rem .75rem; padding: .8rem 1rem; }
+    .table tbody tr + tr { border-top: 1px solid rgb(var(--c-slate-200)); }
+    .table td { display: block; min-width: 0 !important; max-width: 100%; flex: 1 1 100%; padding: 0; text-align: left; white-space: normal; }
+    .table td.whitespace-nowrap { white-space: normal; }
+    .table td[data-label]:not([data-label=""])::before {
+      content: attr(data-label); display: block; margin-bottom: .1rem;
+      font-size: .68rem; font-weight: 600; letter-spacing: .03em; text-transform: uppercase; color: rgb(var(--c-slate-500));
+    }
+    .table td.hidden, .table th.hidden { display: none; }
+    /* small cells (score, status badge, checkbox, action buttons) sit side by side without a label line; text cells
+       take the full width */
+    .table td:has(> input[type="checkbox"]:only-child), .table td:has(> span:only-child), .table td[data-compact] { flex: 0 0 auto; }
+    .table td:has(> span:only-child)::before, .table td.text-right::before, .table td:has(> input[type="checkbox"]:only-child)::before { display: none !important; }
+    .table td.text-right { flex: 1 1 100%; }
+    .table td .inline-flex, .table td > .flex { flex-wrap: wrap; }
+    .table td.text-right { text-align: left; }
+    .table-wrap { overflow-x: visible; }
+  }
+}
+
+/* Installed app (Add to Home Screen): keep content clear of the notch and the home indicator. */
+@supports (padding: env(safe-area-inset-top)) {
+  .safe-top { padding-top: env(safe-area-inset-top); }
+  .safe-bottom { padding-bottom: env(safe-area-inset-bottom); }
+  #sidebar { padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); }
+  .toast-stack { bottom: calc(1rem + env(safe-area-inset-bottom)); }
+}
+@media (display-mode: standalone) {
+  body { overscroll-behavior-y: none; }
 }
 
 @layer utilities {

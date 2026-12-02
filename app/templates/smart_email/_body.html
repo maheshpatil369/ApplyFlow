@@ -58,7 +58,7 @@
       <div><label class="label" for="se-subject">Subject</label>
         <input class="input" id="se-subject" name="subject" required maxlength="300" value="{{ job.subject }}"></div>
       <div><label class="label" for="se-body">Email</label>
-        <textarea class="textarea font-mono text-sm" id="se-body" name="body" rows="13" required>{{ job.body }}</textarea></div>
+        <textarea class="textarea text-base sm:text-sm" id="se-body" name="body" rows="13" required>{{ job.body }}</textarea></div>
       {% if mode == "live" %}
         <p class="rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white">Live mode is ON. "Send" sends a real email about {{ delay }}s later. You can cancel it from the notification.</p>
       {% elif mode == "test_self" %}

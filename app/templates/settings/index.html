@@ -167,9 +167,9 @@
   <div class="card-header"><h2>Data &amp; privacy</h2></div>
   <div class="grid gap-6 card-body lg:grid-cols-3">
     <div class="space-y-2"><h3>Export</h3>
-      {% for n in ["jobs", "applications", "contacts", "analytics"] %}<div class="flex items-center justify-between text-sm"><span class="capitalize">{{ n }}</span><span class="flex gap-1"><a class="btn-ghost btn-sm" href="/export/{{ n }}.csv" data-same-tab>CSV</a><a class="btn-ghost btn-sm" href="/export/{{ n }}.xlsx" data-same-tab>XLSX</a></span></div>{% endfor %}</div>
+      {% for n in ["jobs", "applications", "contacts", "analytics"] %}<div class="flex items-center justify-between text-sm"><span class="capitalize">{{ n }}</span><span class="flex gap-1"><a class="btn-ghost btn-sm" href="/export/{{ n }}.csv">CSV</a><a class="btn-ghost btn-sm" href="/export/{{ n }}.xlsx">XLSX</a></span></div>{% endfor %}</div>
     <div class="space-y-3"><h3>Backup &amp; restore</h3>
-      <a class="btn-secondary" href="/settings/backup" data-same-tab>{{ icon("download", "h-4 w-4") }} Download backup (.zip)</a>
+      <a class="btn-secondary" href="/settings/backup">{{ icon("download", "h-4 w-4") }} Download backup (.zip)</a>
       <p class="help">Includes all data and resumes. Excludes your login and Gmail tokens. Store it somewhere private.</p>
       <form method="post" action="/settings/restore" enctype="multipart/form-data" class="space-y-2" data-confirm="Restore replaces ALL current data. Continue?">
         <input type="hidden" name="csrf_token" value="{{ csrf }}"><input class="input" type="file" name="file" accept=".zip" required aria-label="Backup file">
