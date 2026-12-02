@@ -296,10 +296,15 @@ def outreach_values(db: Session, position: CampaignPosition, campaign: OutreachC
 
 
 def _key_skills_override(db: Session, position: CampaignPosition, app: Application) -> dict[str, str]:
+    return key_skills_for(db, position.resume_id, app)
+
+
+def key_skills_for(db: Session, resume_id: int | None, app: Application) -> dict[str, str]:
+    """``{key_skills}``: skills shared by the opening and you; else the top skills of the selected resume."""
     from app.services.skills import human_join
     from app.services.templating_engine import relevant_skills
 
-    resume = db.get(Resume, position.resume_id) if position.resume_id else None
+    resume = db.get(Resume, resume_id) if resume_id else None
     profile = get_profile(db)
     job_skills = list(app.job.skills or []) if app.job is not None else extract_skills(app.job_title)
     rel = relevant_skills(job_skills, list(profile.skills or []) + (resume_skills(resume) if resume else []))

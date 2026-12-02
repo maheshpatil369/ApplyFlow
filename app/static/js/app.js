@@ -399,6 +399,35 @@
     });
   });
 
+  // Pop-up dialogs: <button data-open-dialog="id"> opens <dialog id="id">; [data-close-dialog] or Esc or a click on the
+  // backdrop closes it. After HTMX loads content into #quick-send-body, the first [data-autofocus] field is focused.
+  onReady(function () {
+    var downOnBackdrop = false;
+    document.addEventListener("pointerdown", function (e) { downOnBackdrop = !!(e.target.matches && e.target.matches("dialog")); });
+    document.addEventListener("click", function (e) {
+      var opener = e.target.closest && e.target.closest("[data-open-dialog]");
+      if (opener) {
+        var dlg = document.getElementById(opener.getAttribute("data-open-dialog"));
+        if (dlg && dlg.showModal && !dlg.open) {
+          var body = dlg.querySelector("[id$='-body']");
+          if (body) body.innerHTML = '<p class="text-sm text-slate-500">Loading…</p>';
+          dlg.showModal();
+        }
+        return;
+      }
+      var closer = e.target.closest && e.target.closest("[data-close-dialog]");
+      if (closer) { var d = closer.closest("dialog"); if (d) d.close(); return; }
+      if (downOnBackdrop && e.target.matches && e.target.matches("dialog") && e.target.open) e.target.close();
+    });
+    document.addEventListener("htmx:afterSwap", function (e) {
+      var target = e.detail && e.detail.target;
+      if (!target || target.id !== "quick-send-body") return;
+      var first = target.querySelector("[data-autofocus]");
+      if (first) first.focus();
+      else { var done = target.querySelector("[data-quick-result]"); if (done) { done.setAttribute("tabindex", "-1"); done.focus(); } }
+    });
+  });
+
   // Typing suggestions: <input data-suggest="sg-positions"> reads its options from <datalist id="sg-positions">.
   // Add data-suggest-multi="comma" (or "space") for fields holding several values; the word at the cursor is completed.
   // At most 8 matches are shown. Arrow keys move, Enter/Tab accept, Esc closes. Works for dynamically added inputs.
@@ -489,6 +518,8 @@
       items = ranked.slice(0, MAX).map(function (x) { return x.item; });
       if (!items.length) return close();
       field = el; token = tok;
+      var host = (el.closest && el.closest("dialog[open]")) || document.body;
+      if (popup.parentNode !== host) host.appendChild(popup);
       el.setAttribute("role", "combobox");
       el.setAttribute("aria-autocomplete", "list");
       el.setAttribute("aria-controls", popup.id);
@@ -545,6 +576,7 @@
         e.preventDefault();
         choose(index);
       } else if (e.key === "Escape" && !popup.hidden) {
+        e.preventDefault();  // closes the suggestions only, not the dialog around them
         e.stopPropagation();
         close();
       }

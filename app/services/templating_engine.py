@@ -321,6 +321,25 @@ DEFAULT_TEMPLATES: list[dict[str, str]] = [
     },
 ]
 
+DEFAULT_TEMPLATES.append(
+    {
+        "name": "Quick Send — short intro",
+        "kind": "quick",
+        "subject": "Application for {job_title} — {candidate_name}",
+        "body": (
+            "Hello {recruiter_name_or_team},\n\n"
+            "I'm {candidate_name}, and I'm interested in the {job_title} position. {education_sentence} "
+            "My main skills include {key_skills}.\n\n"
+            "{highlights_heading}\n"
+            "- Project: {project_highlight}\n"
+            "- Internship: {internship_highlight}\n\n"
+            "I've attached my resume for your review. I would welcome the chance to discuss how I can contribute to your team.\n\n"
+            "Thank you for your time and consideration.\n\n"
+            "Best regards,\n{candidate_name}\n{contact_line}"
+        ),
+    }
+)
+
 DEFAULT_TEMPLATES.extend(
     [
         {

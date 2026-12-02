@@ -92,6 +92,16 @@ No response / Closed). Know their board but it wasn't detected? Enter it under *
    *Regenerate*, *Preview*), and optionally *Send test copies to me*.
 4. Tick the confirmation and **Approve**, **Approve & send first emails now**, or **Approve & set up automation…**
 
+## 11a. Quick Send
+**Quick Send** (top bar, Dashboard or HR Outreach) opens a small pop-up with just **Email** and **Position / role**.
+The button follows the header switch: *Send now* (Live ON), *Create Gmail draft* (Live OFF) or *Send test to me*. Your
+best-matching resume is attached and the email is written from your profile only. If the address is a company address
+(not Gmail/Yahoo/…), a placeholder company named after the domain is created. Anything needing attention (no name in your
+profile, no resume, Gmail not connected, an unsure resume match in strict mode) is kept as a draft with the reason. The
+result lists links to add the skipped details later: contact name and notes, company name, website and research. The same
+person can't be emailed twice for the same role, and a second role within the re-contact period should go through HR
+Outreach (several positions at once) or Follow-ups. Do-not-contact, bounced and invalid addresses are refused.
+
 ## 12. Campaign Automation (optional)
 Enable it once in **Settings → Campaign automation** (acknowledgement required). Then *Activate automated schedule…*
 shows exactly which emails, attachments and times will be used; tick and activate. Automated sending happens only in

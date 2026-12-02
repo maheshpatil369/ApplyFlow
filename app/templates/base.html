@@ -79,6 +79,7 @@
     {% if gmail_state and gmail_state.refresh_token_enc and gmail_state.auth_error %}
       <a href="/settings#gmail" class="badge-red no-underline" title="Google rejected the stored authorization. Reconnect Gmail.">{{ icon("alert", "h-3.5 w-3.5") }}<span class="hidden sm:inline">Reconnect Gmail</span></a>
     {% endif %}
+    <button type="button" class="btn-primary btn-sm hidden shrink-0 sm:inline-flex" data-open-dialog="quick-send" hx-get="/quick-send" hx-target="#quick-send-body" hx-swap="innerHTML" aria-haspopup="dialog">{{ icon("send", "h-4 w-4") }} Quick Send</button>
     {% if profile %}
       {% if profile.automation_emergency_stop %}
         <a href="/settings#automation" class="badge-red no-underline" title="Emergency stop is on: no automated emails are sent">{{ icon("stop", "h-3.5 w-3.5") }}<span class="hidden sm:inline">Automation stopped</span></a>
@@ -114,6 +115,13 @@
     {% block content %}{% endblock %}
   </main>
 </div>
+<dialog id="quick-send" class="modal" aria-labelledby="quick-send-title">
+  <div class="flex items-center justify-between gap-3 border-b border-slate-200/70 px-5 py-3.5">
+    <h2 id="quick-send-title" class="flex items-center gap-2">{{ icon("send", "h-5 w-5 text-brand-600") }} Quick Send</h2>
+    <button type="button" class="btn-ghost p-1.5" data-close-dialog aria-label="Close Quick Send">{{ icon("x", "h-5 w-5") }}</button>
+  </div>
+  <div id="quick-send-body" class="p-5" aria-live="polite"><p class="text-sm text-slate-500">Loading…</p></div>
+</dialog>
 {% else %}
 <button type="button" class="btn-ghost fixed right-4 top-4 z-10 p-2" data-theme-toggle aria-label="Theme">
   <span data-theme-icon aria-hidden="true">◐</span><span class="text-xs" data-theme-label>System</span>

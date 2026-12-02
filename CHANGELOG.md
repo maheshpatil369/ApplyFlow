@@ -47,6 +47,12 @@ Details, the list of issues found and the Railway upgrade steps: [docs/UPGRADE.m
 - **Will it send on time?** checklist on every campaign (automation on, Live ON, Gmail connected, approved, activated,
   server scheduler alive) with the next send time and countdown.
 
+- **Quick Send** (pop-up, from the top bar, Dashboard and HR Outreach): only an email and a position/role are needed.
+  It records the address as provided by you, creates a provisional company from the email's domain (not for
+  Gmail/Yahoo/… addresses), writes the email from your profile and best-matching resume with the new
+  "Quick Send — short intro" template and then follows the sending mode (Live → sent, Draft → Gmail draft, Test → copy
+  to yourself). Anything needing attention is kept as a draft with the reason. HR Outreach is unchanged.
+
 ### Changed
 - The campaign scheduler now checks **every minute** (was 5), so emails go out within about a minute of their time,
   by the server, whether or not the website is open. Idle ticks do nothing; pre-send Gmail syncs are rate-limited.

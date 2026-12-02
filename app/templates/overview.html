@@ -11,6 +11,7 @@
   </div>
   <div class="flex flex-wrap gap-2">
     <a href="/outreach" class="btn-primary">{{ icon("target", "h-4 w-4") }} New HR outreach</a>
+    <button type="button" class="btn-secondary" data-open-dialog="quick-send" hx-get="/quick-send" hx-target="#quick-send-body" hx-swap="innerHTML" aria-haspopup="dialog">{{ icon("send", "h-4 w-4") }} Quick Send</button>
     <form method="post" action="/jobs/discover"><input type="hidden" name="csrf_token" value="{{ csrf }}">
       <button class="btn-secondary">{{ icon("refresh", "h-4 w-4") }} Run discovery</button></form>
   </div>

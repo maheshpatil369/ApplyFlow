@@ -273,7 +273,11 @@ def get(db: Session, key: str) -> list[str]:
     raise KeyError(key)
 
 
-def datalist_html(db: Session, key: str) -> Markup:
-    """A hidden ``<datalist id="sg-<key>">`` that the typing-suggestion widget reads. Values are HTML-escaped."""
+def datalist_html(db: Session, key: str, dom_id: str | None = None) -> Markup:
+    """A hidden ``<datalist id="sg-<key>">`` that the typing-suggestion widget reads. Values are HTML-escaped.
+
+    ``dom_id`` gives the list another id (e.g. for a pop-up form that may sit on a page that already has ``sg-<key>``).
+    """
     options = "".join(f'<option value="{escape(v)}"></option>' for v in get(db, key))
-    return Markup(f'<datalist id="sg-{escape(key.replace("_", "-"))}">{options}</datalist>')  # noqa: S704 - key is from KEYS, values escaped
+    list_id = dom_id or "sg-" + key.replace("_", "-")
+    return Markup(f'<datalist id="{escape(list_id)}">{options}</datalist>')  # noqa: S704 - key is from KEYS, id and values escaped

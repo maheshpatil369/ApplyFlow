@@ -26,7 +26,7 @@ def _form_ctx(
     ensure_default_templates(db)
     templates = db.scalars(
         select(EmailTemplate)
-        .where(EmailTemplate.kind.not_in(("followup", "outreach_followup")))
+        .where(EmailTemplate.kind.not_in(("followup", "outreach_followup", "quick")))
         .order_by(EmailTemplate.kind.desc(), EmailTemplate.name)
     ).all()
     company = db.get(Company, int(values["company_id"])) if str(values.get("company_id", "")).isdigit() else None
