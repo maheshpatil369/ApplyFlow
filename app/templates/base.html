@@ -12,6 +12,7 @@
   <link rel="stylesheet" href="{{ static_url('css/app.css') }}">
   <link rel="stylesheet" href="{{ static_url('css/info-tooltips.css') }}">
   <link rel="stylesheet" href="{{ static_url('css/suggest.css') }}">
+  <link rel="stylesheet" href="{{ static_url('css/toasts.css') }}">
   <script src="{{ static_url('js/htmx.min.js') }}" defer></script>
   <script src="{{ static_url('js/app.js') }}" defer></script>
 </head>
@@ -79,6 +80,7 @@
     {% if gmail_state and gmail_state.refresh_token_enc and gmail_state.auth_error %}
       <a href="/settings#gmail" class="badge-red no-underline" title="Google rejected the stored authorization. Reconnect Gmail.">{{ icon("alert", "h-3.5 w-3.5") }}<span class="hidden sm:inline">Reconnect Gmail</span></a>
     {% endif %}
+    <button type="button" class="btn-secondary btn-sm hidden shrink-0 sm:inline-flex" data-open-dialog="smart-email" hx-get="/smart-email" hx-target="#smart-email-body" hx-swap="innerHTML" aria-haspopup="dialog" title="Research a company and write a personal email">{{ icon("sparkle", "h-4 w-4") }} Smart Email</button>
     <button type="button" class="btn-primary btn-sm hidden shrink-0 sm:inline-flex" data-open-dialog="quick-send" hx-get="/quick-send" hx-target="#quick-send-body" hx-swap="innerHTML" aria-haspopup="dialog">{{ icon("send", "h-4 w-4") }} Quick Send</button>
     {% if profile %}
       {% if profile.automation_emergency_stop %}
@@ -122,6 +124,14 @@
   </div>
   <div id="quick-send-body" class="p-5" aria-live="polite"><p class="text-sm text-slate-500">Loading…</p></div>
 </dialog>
+<dialog id="smart-email" class="modal smart-modal" aria-labelledby="smart-email-title">
+  <div class="flex items-center justify-between gap-3 border-b border-slate-200/70 px-5 py-3.5">
+    <h2 id="smart-email-title" class="flex items-center gap-2">{{ icon("sparkle", "h-5 w-5 text-brand-600") }} Smart Email</h2>
+    <button type="button" class="btn-ghost p-1.5" data-close-dialog aria-label="Close Smart Email">{{ icon("x", "h-5 w-5") }}</button>
+  </div>
+  <div id="smart-email-body" class="p-5" aria-live="polite"><p class="text-sm text-slate-500">Loading…</p></div>
+</dialog>
+<div id="toasts" class="toast-stack" role="region" aria-label="Notifications" aria-live="polite" data-toasts></div>
 {% else %}
 <button type="button" class="btn-ghost fixed right-4 top-4 z-10 p-2" data-theme-toggle aria-label="Theme">
   <span data-theme-icon aria-hidden="true">◐</span><span class="text-xs" data-theme-label>System</span>

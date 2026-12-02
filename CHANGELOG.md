@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- **Smart Email** (top bar): type a company website, careers link or a rough message ("email hr@acme.com about the
+  backend role, I built …"). ApplyFlow reads their homepage, careers page and job board, picks the opening that fits
+  you, compares their stack with your profile and resume skills, and writes a short, casual email from your real data
+  (opening title, shared skills, a resume project line, your own sentence). No AI: rule-based, with varied wording per
+  company and a Rewrite button. The email is fully editable.
+- **Send queue with toast notifications**: "Send" creates the draft right away (all Quick Send checks apply) and sends
+  it about 60 s later, one at a time. Toasts at the bottom right show research progress, the countdown, your place in
+  the queue, Send now / Cancel, and the result. An email edited during the wait is not sent unseen.
+- All links open in a new tab (downloads and in-page links excepted).
+
 ## 1.1.0 — 2026-12-01
 HR outreach, company research and opt-in campaign automation; Gmail reliability fixes; theme and UI redesign.
 Details, the list of issues found and the Railway upgrade steps: [docs/UPGRADE.md](docs/UPGRADE.md).

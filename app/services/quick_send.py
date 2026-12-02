@@ -24,7 +24,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db import utcnow
-from app.models import Application, Company, Contact, EmailDraft, EmailTemplate
+from app.models import Application, Company, Contact, EmailDraft, EmailDraftRevision, EmailTemplate
 from app.services import drafts as ds
 from app.services import email_utils as eu
 from app.services import normalize as nz
@@ -147,114 +147,193 @@ def quick_send(
     actor: str = "owner",
     ip: str = "",
 ) -> QuickSendResult:
+    with _LOCK:
+        prepared = prepare(db, email_raw, position_raw, actor=actor, ip=ip)
+        if prepared.status != "ready":
+            return prepared
+        return deliver(db, prepared, gmail_factory=gmail_factory, actor=actor, ip=ip)
+
+
+def prepare(
+    db: Session,
+    email_raw: str,
+    position_raw: str,
+    *,
+    company: Company | None = None,
+    subject: str | None = None,
+    body: str | None = None,
+    notes: str = "Created with Quick Send — add company details, contact name and notes later.",
+    source: str = "Quick Send",
+    actor: str = "owner",
+    ip: str = "",
+) -> QuickSendResult:
+    """Create contact, application and draft. Returns status "ready" (call :func:`deliver`), "saved" or "error".
+
+    ``company`` overrides the company derived from the email domain; ``subject`` / ``body`` replace the template text
+    (Smart Email writes its own). Call it under :data:`_LOCK` together with :func:`deliver`.
+    """
     email = eu.normalize_email(email_raw)
     position = nz.collapse_ws(position_raw)[:300]
     if not eu.is_valid_email_syntax(email):
         return _error("Enter a valid email address, for example hr@company.com.")
     if not position:
         return _error("Enter the position or role you are applying for.")
+    if subject is not None and ("\n" in subject or "\r" in subject or not subject.strip()):
+        return _error("The subject must be a single, non-empty line.")
+    if body is not None and not body.strip():
+        return _error("The email body is empty.")
 
-    with _LOCK:
-        contact = db.scalar(select(Contact).where(Contact.email == email))
-        problem = _contact_problem(db, contact, position)
-        if problem is not None:
-            return problem
+    contact = db.scalar(select(Contact).where(Contact.email == email))
+    problem = _contact_problem(db, contact, position)
+    if problem is not None:
+        return problem
 
-        profile = get_profile(db)
-        resumes = all_resumes(db)
-        rec = match_job(profile, resumes, position).resume
-        resume_id = rec.get("recommended_id")
-        need_choice = bool(rec.get("requires_choice")) and not (auto_approve_resumes(profile) and resume_id)
-        resume = next((r for r in resumes if r.id == resume_id), None)
+    profile = get_profile(db)
+    resumes = all_resumes(db)
+    rec = match_job(profile, resumes, position).resume
+    resume_id = rec.get("recommended_id")
+    need_choice = bool(rec.get("requires_choice")) and not (auto_approve_resumes(profile) and resume_id)
+    resume = next((r for r in resumes if r.id == resume_id), None)
 
+    if company is None:
         domain = company_domain(email)
         company = find_or_create_company(db, "", domain) if domain else None
-        if contact is None:
-            contact = Contact(
-                email=email,
-                company=company.name if company else "",
-                company_id=company.id if company else None,
-                source_type="quick_send",
-                verified=True,
-                verified_note="Provided by you in Quick Send",
-                discovered_at=utcnow(),
-            )
-            db.add(contact)
-            db.flush()
-        else:
-            if company is not None and contact.company_id is None:
-                contact.company_id = company.id
-                contact.company = contact.company or company.name
-            if not contact.verified:
-                contact.verified, contact.verified_note = True, "Confirmed by you in Quick Send"
-        audit(db, "quick_send.contact", "contact", contact.id, actor=actor, ip=ip)
-
-        app = Application(
-            company=company.name if company else "Not listed",
-            job_title=position,
-            contact_id=contact.id,
+    if contact is None:
+        contact = Contact(
+            email=email,
+            company=company.name if company else "",
             company_id=company.id if company else None,
-            resume_id=resume_id,
-            notes="Created with Quick Send — add company details, contact name and notes later.",
+            source_type="quick_send",
+            verified=True,
+            verified_note=f"Provided by you in {source}",
+            discovered_at=utcnow(),
         )
-        db.add(app)
+        db.add(contact)
         db.flush()
-        add_event(db, app, "created", f"Quick Send: {position} → {contact.email}")
+    else:
+        if company is not None and contact.company_id is None:
+            contact.company_id = company.id
+            contact.company = contact.company or company.name
+        if not contact.verified:
+            contact.verified, contact.verified_note = True, f"Confirmed by you in {source}"
+    audit(db, "quick_send.contact", "contact", contact.id, actor=actor, ip=ip)
 
-        skills = extract_skills(position)
-        project = project_highlight(resume, skills or resume_top_skills(resume))
-        internship = internship_highlight(resume)
-        extra = {
-            "project_highlight": project,
-            "internship_highlight": internship,
-            "highlights_heading": "Relevant experience from my resume:" if (project or internship) else "",
-            **key_skills_for(db, resume_id, app),
-        }
-        if not contact.name.strip():
-            extra["recruiter_name_or_team"] = "Hiring Team"  # never "<domain> Hiring Team"
-        draft = create_draft(
-            db, app, contact, _template(db), "initial", profile, resume_id=resume_id, resume_choice_required=need_choice, extra_values=extra
-        )
-        db.commit()
-        attachment = resume.attachment_filename if resume and draft.attach_resume else ""
+    app = Application(
+        company=company.name if company else "Not listed",
+        job_title=position,
+        contact_id=contact.id,
+        company_id=company.id if company else None,
+        resume_id=resume_id,
+        notes=notes,
+    )
+    db.add(app)
+    db.flush()
+    add_event(db, app, "created", f"{source}: {position} → {contact.email}")
 
-        def result(status: str, message: str, reasons: list[str] | None = None) -> QuickSendResult:
-            return QuickSendResult(
-                status, message, reasons or [], draft=draft, contact=contact, company=company, subject=draft.subject, attachment=attachment
+    skills = extract_skills(position)
+    project = project_highlight(resume, skills or resume_top_skills(resume))
+    internship = internship_highlight(resume)
+    extra = {
+        "project_highlight": project,
+        "internship_highlight": internship,
+        "highlights_heading": "Relevant experience from my resume:" if (project or internship) else "",
+        **key_skills_for(db, resume_id, app),
+    }
+    if not contact.name.strip():
+        extra["recruiter_name_or_team"] = "Hiring Team"  # never "<domain> Hiring Team"
+    draft = create_draft(
+        db, app, contact, _template(db), "initial", profile, resume_id=resume_id, resume_choice_required=need_choice, extra_values=extra
+    )
+    if subject is not None or body is not None:
+        draft.subject = (subject if subject is not None else draft.subject).strip()[:300]
+        draft.body_text = (body if body is not None else draft.body_text).replace("\r\n", "\n").strip()
+        draft.render_warnings = []
+        db.add(
+            EmailDraftRevision(
+                draft_id=draft.id, subject=draft.subject, body_text=draft.body_text, resume_id=draft.resume_id, reason="edit"
             )
+        )
+    db.commit()
+    attachment = resume.attachment_filename if resume and draft.attach_resume else ""
 
-        blockers = ds.check_draft(db, draft, profile).blockers
-        if blockers:
-            if not resumes:
-                blockers = [
-                    "No resume uploaded yet — upload one on the Resumes page (or open the draft and choose “No attachment”)."
-                    if "Resume match" in b
-                    else b
-                    for b in blockers
-                ]
-            audit(db, "quick_send.saved", "draft", draft.id, actor=actor, ip=ip, to=email, reasons=len(blockers))
-            db.commit()
-            return result("saved", f"Saved as a draft for {email} — not sent yet.", blockers)
-        try:
-            outcome = ds.send_draft(db, draft.id, ds.content_hash(draft), gmail_factory or ds.default_gmail_factory, actor=actor, ip=ip)
-        except DraftError as exc:
-            db.rollback()
-            audit(db, "quick_send.failed", "draft", draft.id, actor=actor, ip=ip, to=email)
-            db.commit()
-            return result("saved", f"Saved as a draft for {email} — it was not sent.", [str(exc)])
+    def result(status: str, message: str, reasons: list[str] | None = None) -> QuickSendResult:
+        return QuickSendResult(
+            status, message, reasons or [], draft=draft, contact=contact, company=company, subject=draft.subject, attachment=attachment
+        )
 
-        audit(db, "quick_send.done", "draft", draft.id, actor=actor, ip=ip, to=email, result=outcome.status, position=position[:80])
-        if outcome.status == "sent" and company is not None and company.status in ("Researching", "Suitable"):
-            company.status = "Contacted"
+    blockers = ds.check_draft(db, draft, profile).blockers
+    if blockers:
+        if not resumes:
+            blockers = [
+                "No resume uploaded yet — upload one on the Resumes page (or open the draft and choose “No attachment”)."
+                if "Resume match" in b
+                else b
+                for b in blockers
+            ]
+        audit(db, "quick_send.saved", "draft", draft.id, actor=actor, ip=ip, to=email, reasons=len(blockers))
         db.commit()
-        db.refresh(draft)
-        sender = ""
-        if outcome.status == "test_sent" and outcome.event is not None:
-            sender = outcome.event.to_email
-        messages = {
-            "sent": f"Sent to {email} for {position}. Gmail accepted it (that does not guarantee inbox delivery).",
-            "gmail_draft": f"Gmail draft created for {email}. Nothing was sent"
-            + " — Live mode is OFF. Send it from Gmail, or turn Live ON in the top bar and send it from Email Tracking.",
-            "test_sent": f"Test copy sent to your own Gmail{f' ({sender})' if sender else ''}. {email} was not emailed.",
-        }
-        return result(outcome.status, messages.get(outcome.status, outcome.message))
+        return result("saved", f"Saved as a draft for {email} — not sent yet.", blockers)
+    return result("ready", f"Ready to send to {email}.")
+
+
+def deliver(
+    db: Session,
+    prepared: QuickSendResult,
+    *,
+    gmail_factory: ds.GmailFactory | None = None,
+    actor: str = "owner",
+    ip: str = "",
+    expected_hash: str | None = None,
+) -> QuickSendResult:
+    """Send a draft made by :func:`prepare` through the normal checked path (Live / Draft / Test mode).
+
+    ``expected_hash`` (from :func:`app.services.drafts.content_hash` when it was queued) makes sure an email edited in
+    the meantime is not sent unseen: Gmail is not called and the draft stays as it is.
+    """
+    draft, contact, company = prepared.draft, prepared.contact, prepared.company
+    assert draft is not None and contact is not None
+    db.refresh(draft)
+    email, position = draft.to_email, draft.application.job_title
+
+    def result(status: str, message: str, reasons: list[str] | None = None) -> QuickSendResult:
+        return QuickSendResult(
+            status,
+            message,
+            reasons or [],
+            draft=draft,
+            contact=contact,
+            company=company,
+            subject=draft.subject,
+            attachment=prepared.attachment,
+        )
+
+    if draft.status not in ("draft", "failed"):
+        return result("saved", f"The email to {email} is already '{draft.status}', so it was not sent again.")
+    blockers = ds.check_draft(db, draft).blockers
+    if blockers:
+        return result("saved", f"Saved as a draft for {email} — not sent yet.", blockers)
+    try:
+        outcome = ds.send_draft(
+            db, draft.id, expected_hash or ds.content_hash(draft), gmail_factory or ds.default_gmail_factory, actor=actor, ip=ip
+        )
+    except DraftError as exc:
+        db.rollback()
+        audit(db, "quick_send.failed", "draft", draft.id, actor=actor, ip=ip, to=email)
+        db.commit()
+        return result("saved", f"Saved as a draft for {email} — it was not sent.", [str(exc)])
+
+    audit(db, "quick_send.done", "draft", draft.id, actor=actor, ip=ip, to=email, result=outcome.status, position=position[:80])
+    if outcome.status == "sent" and company is not None and company.status in ("Researching", "Suitable"):
+        company.status = "Contacted"
+    db.commit()
+    db.refresh(draft)
+    sender = ""
+    if outcome.status == "test_sent" and outcome.event is not None:
+        sender = outcome.event.to_email
+    messages = {
+        "sent": f"Sent to {email} for {position}. Gmail accepted it (that does not guarantee inbox delivery).",
+        "gmail_draft": f"Gmail draft created for {email}. Nothing was sent"
+        + " — Live mode is OFF. Send it from Gmail, or turn Live ON in the top bar and send it from Email Tracking.",
+        "test_sent": f"Test copy sent to your own Gmail{f' ({sender})' if sender else ''}. {email} was not emailed.",
+    }
+    return result(outcome.status, messages.get(outcome.status, outcome.message))

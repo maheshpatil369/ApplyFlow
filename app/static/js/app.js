@@ -35,6 +35,20 @@
     else document.addEventListener("DOMContentLoaded", fn);
   }
 
+  // Open every link in a new tab. Stays in the current tab: in-page "#" links, links htmx handles
+  // (it calls preventDefault first), links with an explicit target, and file downloads
+  // (marked with `download` or `data-same-tab`).
+  document.addEventListener("click", function (e) {
+    if (e.defaultPrevented || e.button !== 0) return;
+    var a = e.target.closest && e.target.closest("a[href]");
+    if (!a || a.hasAttribute("target") || a.hasAttribute("download") || a.hasAttribute("data-same-tab")) return;
+    var href = a.getAttribute("href");
+    if (!href || href.charAt(0) === "#" || /^(javascript|mailto|tel):/i.test(href)) return;
+    if (a.hash && a.pathname === location.pathname && a.search === location.search) return;  // same page, other section
+    a.setAttribute("target", "_blank");
+    if (!a.relList.contains("noopener")) a.relList.add("noopener");
+  });
+
   onReady(function () {
     applyTheme(savedTheme());
     document.querySelectorAll("[data-theme-toggle]").forEach(function (button) {
@@ -421,11 +435,164 @@
     });
     document.addEventListener("htmx:afterSwap", function (e) {
       var target = e.detail && e.detail.target;
-      if (!target || target.id !== "quick-send-body") return;
+      if (!target || (target.id !== "quick-send-body" && target.id !== "smart-email-body")) return;
       var first = target.querySelector("[data-autofocus]");
       if (first) first.focus();
       else { var done = target.querySelector("[data-quick-result]"); if (done) { done.setAttribute("tabindex", "-1"); done.focus(); } }
     });
+  });
+
+  // Toast notifications for background work: Smart Email research and its send queue. The server keeps the list
+  // (GET /notifications); this polls it quickly while something is running and slowly otherwise. Everything from the
+  // server is inserted with textContent, never as HTML.
+  onReady(function () {
+    var stack = document.querySelector("[data-toasts]");
+    if (!stack || !window.fetch) return;
+    var csrf = "";
+    try { csrf = JSON.parse(document.body.getAttribute("hx-headers") || "{}")["X-CSRF-Token"] || ""; } catch (_) { csrf = ""; }
+    var LABEL = { researching: "Researching", ready: "Draft ready", queued: "In the send queue", sending: "Sending…", sent: "Sent",
+      gmail_draft: "Gmail draft created", test_sent: "Test copy sent", saved: "Saved as a draft", cancelled: "Cancelled", error: "Problem" };
+    var KIND = { sent: "success", saved: "warning", cancelled: "warning", error: "error" };
+    var AUTO_HIDE = { sent: 1, gmail_draft: 1, test_sent: 1, cancelled: 1 };
+    var MAX_SHOWN = 5;
+    var items = [], fetchedAt = 0, timer = null, ticker = null, nodes = {}, hideAt = {};
+
+    function post(url) {
+      return fetch(url, { method: "POST", credentials: "same-origin", headers: { "X-CSRF-Token": csrf } }).then(function () { poll(); });
+    }
+    function el(tag, cls, text) {
+      var n = document.createElement(tag);
+      if (cls) n.className = cls;
+      if (text) n.textContent = text;
+      return n;
+    }
+    function openJob(id) {
+      var dlg = document.getElementById("smart-email"), body = document.getElementById("smart-email-body");
+      if (!dlg || !body || !window.htmx) return;
+      body.textContent = "Loading…";
+      if (!dlg.open && dlg.showModal) dlg.showModal();
+      window.htmx.ajax("GET", "/smart-email/" + encodeURIComponent(id), { target: "#smart-email-body", swap: "innerHTML" });
+    }
+    function secondsLeft(it) {
+      return it.send_in == null ? null : Math.max(0, Math.round(it.send_in - (Date.now() - fetchedAt) / 1000));
+    }
+    function ordinal(n) { return n + (n % 10 === 1 && n !== 11 ? "st" : n % 10 === 2 && n !== 12 ? "nd" : n % 10 === 3 && n !== 13 ? "rd" : "th"); }
+
+    function build(it) {
+      var t = el("div", "toast");
+      t.setAttribute("role", it.status === "error" ? "alert" : "status");
+      t.appendChild(el("span", "toast-dot"));
+      var body = el("div", "toast-body");
+      body.appendChild(el("div", "toast-title", it.title));
+      var line = el("div", "toast-text");
+      line.appendChild(el("span", "toast-label", LABEL[it.status] || it.status));
+      var detail = it.step || it.message;
+      if (detail) line.appendChild(document.createTextNode(" · " + detail));
+      body.appendChild(line);
+      if (it.reasons && it.reasons.length) {
+        var ul = el("ul", "toast-reasons");
+        it.reasons.forEach(function (r) { ul.appendChild(el("li", "", r)); });
+        body.appendChild(ul);
+      }
+      if (it.status === "queued") {
+        body.appendChild(el("div", "toast-meta"));
+        var bar = el("progress");
+        bar.max = 60;
+        body.appendChild(bar);
+      }
+      var actions = el("div", "toast-actions");
+      function act(label, primary, fn) {
+        var b = el("button", primary ? "toast-primary" : "", label);
+        b.type = "button";
+        b.addEventListener("click", function () { b.disabled = true; fn(); });
+        actions.appendChild(b);
+      }
+      function link(label, href) { var a = el("a", "", label); a.href = href; actions.appendChild(a); }
+      var id = encodeURIComponent(it.id);
+      if (it.status === "ready") act("Review & send", true, function () { openJob(it.id); });
+      if (it.status === "queued") {
+        act("Send now", true, function () { post("/smart-email/" + id + "/send-now"); });
+        act("Cancel", false, function () { post("/smart-email/" + id + "/cancel"); });
+      }
+      if (it.draft_id && (it.status === "sent" || it.status === "gmail_draft")) link("View email", "/tracking/emails/" + it.draft_id);
+      if (it.draft_id && (it.status === "saved" || it.status === "cancelled" || it.status === "test_sent")) link("Open draft", "/drafts/" + it.draft_id);
+      if (actions.childNodes.length) body.appendChild(actions);
+      t.appendChild(body);
+      if (!it.active) {
+        var x = el("button", "toast-close", "✕");
+        x.type = "button";
+        x.setAttribute("aria-label", "Dismiss");
+        x.addEventListener("click", function () { dismiss(it.id); });
+        t.appendChild(x);
+      }
+      t.setAttribute("data-kind", KIND[it.status] || "info");
+      if (it.active) t.setAttribute("data-active", "");
+      return t;
+    }
+
+    function dismiss(id) {
+      items = items.filter(function (i) { return i.id !== id; });
+      render();
+      fetch("/notifications/" + encodeURIComponent(id) + "/dismiss", { method: "POST", credentials: "same-origin", headers: { "X-CSRF-Token": csrf } });
+    }
+
+    function render() {
+      var shown = items.slice(0, MAX_SHOWN), keep = {}, expired = [];
+      shown.forEach(function (it, idx) {
+        var key = it.id + "|" + it.status + "|" + it.step + "|" + it.message + "|" + it.queue_pos;
+        var n = nodes[it.id];
+        if (!n || n.key !== key) {
+          var fresh = build(it);
+          if (n) stack.replaceChild(fresh, n.node); else stack.appendChild(fresh);
+          n = nodes[it.id] = { node: fresh, key: key };
+        }
+        if (stack.childNodes[idx] !== n.node) stack.insertBefore(n.node, stack.childNodes[idx] || null);
+        keep[it.id] = 1;
+        if (it.status === "queued") {
+          var left = secondsLeft(it), meta = n.node.querySelector(".toast-meta"), bar = n.node.querySelector("progress");
+          if (meta) meta.textContent = (left > 0 ? "Sends in " + left + "s" : "Sending shortly") + " · " + ordinal(it.queue_pos || 1) + " in queue · to " + it.to;
+          if (bar) bar.value = Math.max(0, 60 - left);
+        }
+        if (AUTO_HIDE[it.status] && !hideAt[it.id]) hideAt[it.id] = Date.now() + 15000;
+        if (hideAt[it.id] && Date.now() > hideAt[it.id]) expired.push(it.id);
+      });
+      Object.keys(nodes).forEach(function (id) {
+        if (!keep[id]) { if (nodes[id].node.parentNode) stack.removeChild(nodes[id].node); delete nodes[id]; }
+      });
+      var more = stack.querySelector(".toast-more");
+      if (items.length > MAX_SHOWN) {
+        if (!more) { more = el("div", "toast-more"); stack.appendChild(more); }
+        more.textContent = "+" + (items.length - MAX_SHOWN) + " more";
+      } else if (more) stack.removeChild(more);
+      expired.forEach(dismiss);
+    }
+
+    function schedule() {
+      window.clearTimeout(timer);
+      var busy = items.some(function (i) { return i.active; });
+      timer = window.setTimeout(poll, document.hidden ? 30000 : busy ? 1500 : 15000);
+      var ticking = items.some(function (i) { return i.status === "queued" || AUTO_HIDE[i.status]; });
+      if (ticking && !ticker) ticker = window.setInterval(render, 1000);
+      if (!ticking && ticker) { window.clearInterval(ticker); ticker = null; }
+    }
+
+    function poll() {
+      fetch("/notifications", { credentials: "same-origin", headers: { Accept: "application/json" } })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (data) {
+          if (data && data.items) { items = data.items; fetchedAt = Date.now(); render(); }
+          schedule();
+        })
+        .catch(schedule);
+    }
+
+    // Anything the Smart Email dialog does (start, queue, rewrite) shows up in the toasts right away.
+    document.addEventListener("htmx:afterRequest", function (e) {
+      var path = e.detail && e.detail.requestConfig && e.detail.requestConfig.path;
+      if (path && path.indexOf("/smart-email") === 0 && e.detail.requestConfig.verb !== "get") poll();
+    });
+    document.addEventListener("visibilitychange", function () { if (!document.hidden) poll(); });
+    poll();
   });
 
   // Typing suggestions: <input data-suggest="sg-positions"> reads its options from <datalist id="sg-positions">.
