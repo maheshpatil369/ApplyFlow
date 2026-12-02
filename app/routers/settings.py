@@ -2,18 +2,22 @@
 
 from __future__ import annotations
 
+from urllib.parse import urlencode
+
 import pyotp
 from fastapi import APIRouter, Depends, HTTPException, Request, UploadFile
 from fastapi.responses import Response
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.db import get_db, utcnow
-from app.deps import client_ip, csrf_protect, flash, form_bool, form_int, redirect, render, require_user, safe_back
+from app.deps import client_ip, csrf_protect, flash, form_bool, form_int, is_htmx, redirect, render, require_user, safe_back
 from app.models import EXPERIENCE_LEVELS, SEND_MODES, WORK_MODES, AppRelease, AuditLog
 from app.routers.overview import apply_profile_form
 from app.security import decrypt, encrypt, hash_password, password_problems, verify_password
+from app.services import audit_log
+from app.services.audit_log import AuditFilter
 from app.services.backup import BackupError, create_backup, restore_backup, wipe
 from app.services.common import audit, get_gmail_state, get_profile
 from app.services.discovery import rescore_all
@@ -25,10 +29,63 @@ from app.services.skills import ROLE_PATTERNS
 router = APIRouter(dependencies=[Depends(require_user), Depends(csrf_protect)])
 
 
+def _audit_context(db: Session, f: AuditFilter) -> dict:
+    rows, total, pages = audit_log.search(db, f)
+    return {
+        "audit_rows": rows,
+        "audit_total": total,
+        "audit_pages": pages,
+        "audit_filter": f,
+        "audit_kinds": audit_log.kinds(db),
+        "audit_actors": audit_log.actors(db),
+        "audit_all": int(db.scalar(select(func.count(AuditLog.id))) or 0),
+        "audit_link": audit_log.entity_link,
+        "audit_category": audit_log.category_label,
+        "audit_page_size": audit_log.PAGE_SIZE,
+    }
+
+
+@router.get("/settings/audit")
+def settings_audit(request: Request, db: Session = Depends(get_db)) -> Response:
+    """Live search/filter/paging of the audit log (HTMX fragment); opened directly it goes to the Settings page."""
+    f = AuditFilter.from_params(request.query_params)
+    if not is_htmx(request):
+        query = urlencode(f.params())
+        return redirect(f"/settings{'?' + query if query else ''}#audit")
+    return render(request, db, "settings/_audit.html", _audit_context(db, f))
+
+
+@router.get("/settings/audit.csv")
+def settings_audit_csv(request: Request, db: Session = Depends(get_db)) -> Response:
+    """Download every entry matching the current search and filters."""
+    f = AuditFilter.from_params(request.query_params)
+    rows = audit_log.all_matching(db, f)
+    headers = ["When (UTC)", "Type", "Action", "Who", "Item", "Item id", "Details", "IP"]
+    data = [
+        [
+            a.at.isoformat(sep=" ", timespec="seconds"),
+            audit_log.category_label(a.action),
+            a.action,
+            a.actor,
+            a.entity_type,
+            a.entity_id,
+            "; ".join(f"{k}={v}" for k, v in (a.detail or {}).items()),
+            a.ip,
+        ]
+        for a in rows
+    ]
+    audit(db, "data.exported", actor=request.state.user.username, ip=client_ip(request), dataset="audit_log", rows=len(rows))
+    db.commit()
+    return Response(
+        to_csv(headers, data),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="applyflow-audit-log-{utcnow():%Y%m%d}.csv"'},
+    )
+
+
 @router.get("/settings")
 def settings_page(request: Request, db: Session = Depends(get_db)) -> Response:
     settings = get_settings()
-    audits = db.scalars(select(AuditLog).order_by(AuditLog.at.desc()).limit(60)).all()
     totp_uri = ""
     pending = request.session.get("totp_pending")
     if pending:
@@ -48,7 +105,7 @@ def settings_page(request: Request, db: Session = Depends(get_db)) -> Response:
             "scope_compose": SCOPE_COMPOSE,
             "scope_send": SCOPE_SEND,
             "scope_readonly": SCOPE_READONLY,
-            "audits": audits,
+            **_audit_context(db, AuditFilter.from_params(request.query_params)),
             "totp_pending": pending,
             "totp_uri": totp_uri,
             "releases": db.scalars(select(AppRelease).order_by(AppRelease.number.desc()).limit(10)).all(),

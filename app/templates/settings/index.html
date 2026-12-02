@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "macros.html" import icon, tip, help %}
+{% from "macros.html" import icon, tip, help, empty %}
 {% block title %}Settings & Security{% endblock %}
 {% block crumbs %}Settings &amp; Security{% endblock %}
 {% block content %}
@@ -182,11 +182,26 @@
 </section>
 
 <section id="audit" class="card mt-6 scroll-mt-20">
-  <div class="card-header"><h2>Audit log</h2><span class="text-xs text-slate-500">latest 60 entries</span></div>
-  <div class="table-wrap"><table class="table"><thead><tr><th>When</th><th>Action</th><th class="hidden md:table-cell">Detail</th><th class="hidden md:table-cell">IP</th></tr></thead>
-    <tbody class="divide-y divide-slate-100">{% for a in audits %}<tr><td class="whitespace-nowrap text-xs">{{ a.at | localdt }}</td><td class="text-sm">{{ a.action }}{% if a.entity_type %} <span class="text-xs text-slate-500">{{ a.entity_type }} #{{ a.entity_id }}</span>{% endif %}</td>
-      <td class="hidden max-w-md truncate text-xs text-slate-500 md:table-cell">{% for k, v in a.detail.items() %}{{ k }}={{ v }} {% endfor %}</td><td class="hidden text-xs text-slate-500 md:table-cell">{{ a.ip }}</td></tr>
-    {% else %}<tr><td colspan="4" class="text-slate-500">No entries.</td></tr>{% endfor %}</tbody></table></div>
+  <div class="card-header"><h2>Audit log</h2><span class="text-xs text-slate-500">every entry is kept · search &amp; filter below</span></div>
+  {% set f = audit_filter %}
+  <form method="get" action="/settings#audit" class="grid gap-3 border-b border-slate-200/70 p-4 sm:grid-cols-2 sm:px-5 lg:grid-cols-[2fr_1.4fr_minmax(8rem,1fr)_1fr_1fr_auto]"
+        hx-get="/settings/audit" hx-target="#audit-results" hx-swap="outerHTML" hx-trigger="input changed delay:350ms from:#audit-q, change, submit" hx-indicator="#audit-loading">
+    <div><label class="label" for="audit-q">Search</label><input class="input" id="audit-q" name="audit_q" value="{{ f.q }}" type="search" placeholder="e.g. hr@abc.com, login, campaign 3, 127.0.0.1" autocomplete="off"></div>
+    <div><label class="label" for="audit-kind">Type</label>
+      <select class="select" id="audit-kind" name="audit_kind"><option value="">All types</option>
+        {% for g in audit_kinds %}<optgroup label="{{ g.label }}">
+          <option value="cat:{{ g.cat }}" {% if f.kind == 'cat:' ~ g.cat %}selected{% endif %}>All {{ g.label | lower }} ({{ g.count }})</option>
+          {% for action, n in g.actions %}<option value="{{ action }}" {% if f.kind == action %}selected{% endif %}>{{ action }} ({{ n }})</option>{% endfor %}
+        </optgroup>{% endfor %}
+      </select></div>
+    <div><label class="label" for="audit-who">Who</label>
+      <select class="select" id="audit-who" name="audit_who"><option value="">Anyone</option>{% for who in audit_actors %}<option {% if f.who == who %}selected{% endif %}>{{ who }}</option>{% endfor %}</select></div>
+    <div><label class="label" for="audit-from">From</label><input class="input" id="audit-from" name="audit_from" type="date" value="{{ f.date_from }}"></div>
+    <div><label class="label" for="audit-to">To</label><input class="input" id="audit-to" name="audit_to" type="date" value="{{ f.date_to }}"></div>
+    <div class="flex items-end gap-2"><button class="btn-secondary">Apply</button>{% if f.active %}<a class="btn-ghost" href="/settings#audit">Clear</a>{% endif %}
+      <span id="audit-loading" class="htmx-indicator text-xs text-slate-500">Loading…</span></div>
+  </form>
+  {% include "settings/_audit.html" %}
 </section>
 <section id="version" class="card mt-6 scroll-mt-20">
   <div class="card-header"><h2>Version</h2><span class="text-xs text-slate-500">goes up automatically with every new deployment</span></div>

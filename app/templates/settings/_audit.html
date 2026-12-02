@@ -1,0 +1,38 @@
+{# Audit log results (also returned alone for live search). Expects audit_* context from routers/settings.py. #}
+{% from "macros.html" import icon, empty %}
+{% set f = audit_filter %}
+<div id="audit-results">
+  <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/70 px-4 py-2.5 text-xs text-slate-500 sm:px-5">
+    <span>{% if audit_total %}Showing <strong class="text-slate-700">{{ (f.page - 1) * audit_page_size + 1 }}–{{ [f.page * audit_page_size, audit_total] | min }}</strong> of <strong class="text-slate-700">{{ "{:,}".format(audit_total) }}</strong>{% if f.active %} matching{% endif %}{% else %}No matching entries{% endif %}
+      · {{ "{:,}".format(audit_all) }} entr{{ 'y' if audit_all == 1 else 'ies' }} kept in total</span>
+    {% if audit_total %}<a class="btn-ghost btn-sm" href="/settings/audit.csv?{{ qs(f.params(page='')) }}">{{ icon("download", "h-4 w-4") }} Download CSV{% if f.active %} (filtered){% endif %}</a>{% endif %}
+  </div>
+  {% if audit_rows %}
+  <div class="table-wrap"><table class="table">
+    <thead><tr><th>When</th><th>Event</th><th class="hidden md:table-cell">Details</th><th class="hidden lg:table-cell">Who</th><th class="hidden lg:table-cell">IP</th></tr></thead>
+    <tbody class="divide-y divide-slate-200/70">{% for a in audit_rows %}
+      {% set low = a.action %}
+      {% set tone = "badge-red" if (low.endswith(("failed", "rejected", "rate_limited", "deleted", "emergency_stop", "dnc", "dnc_auto", "cancelled", "totp_failed", "login_failed"))) else ("badge-green" if low.endswith(("accepted", "done", "login", "connected", "approved", "activated", "enabled", "completed", "verified", "created", "uploaded")) else "badge-slate") %}
+      <tr>
+        <td class="whitespace-nowrap text-xs" title="{{ a.at | localdt }}">{{ a.at | smartdt }}<br><span class="text-slate-400">{{ a.at | since }}</span></td>
+        <td class="text-sm"><span class="{{ tone }}">{{ low }}</span>
+          <p class="mt-0.5 text-xs text-slate-500">{{ audit_category(low) }}{% if a.entity_type %} · {% set href = audit_link(a) %}{% if href %}<a href="{{ href }}">{{ a.entity_type }} #{{ a.entity_id }}</a>{% else %}{{ a.entity_type }}{% if a.entity_id %} #{{ a.entity_id }}{% endif %}{% endif %}{% endif %}</p>
+          {% if a.detail %}<p class="mt-1 break-words text-xs text-slate-500 md:hidden">{% for k, v in a.detail.items() %}{{ k }}={{ v }} {% endfor %}</p>{% endif %}
+          <p class="text-xs text-slate-400 lg:hidden">{{ a.actor }}{% if a.ip %} · {{ a.ip }}{% endif %}</p></td>
+        <td class="hidden max-w-md md:table-cell">{% if a.detail %}<div class="flex flex-wrap gap-1">{% for k, v in a.detail.items() %}<span class="chip break-all" title="{{ k }}={{ v }}">{{ k }}: {{ v | string | truncate(60) }}</span>{% endfor %}</div>{% else %}<span class="text-xs text-slate-400">—</span>{% endif %}</td>
+        <td class="hidden text-xs text-slate-600 lg:table-cell">{{ a.actor }}</td>
+        <td class="hidden text-xs text-slate-500 lg:table-cell">{{ a.ip or "—" }}</td>
+      </tr>{% endfor %}</tbody></table></div>
+  {% if audit_pages > 1 %}
+  <nav class="flex items-center justify-between border-t border-slate-200/70 px-4 py-3 text-sm sm:px-5" aria-label="Audit log pages">
+    <span class="text-slate-500">Page {{ f.page }} of {{ audit_pages }}</span>
+    <div class="flex gap-2">
+      {% if f.page > 1 %}<a class="btn-secondary btn-sm" href="/settings?{{ qs(f.params(page=f.page - 1)) }}#audit" hx-get="/settings/audit?{{ qs(f.params(page=f.page - 1)) }}" hx-target="#audit-results" hx-swap="outerHTML">Newer</a>{% endif %}
+      {% if f.page < audit_pages %}<a class="btn-secondary btn-sm" href="/settings?{{ qs(f.params(page=f.page + 1)) }}#audit" hx-get="/settings/audit?{{ qs(f.params(page=f.page + 1)) }}" hx-target="#audit-results" hx-swap="outerHTML">Older</a>{% endif %}
+    </div>
+  </nav>
+  {% endif %}
+  {% else %}
+  <div class="p-5">{{ empty("No entries match", "Try fewer words, another type or a wider date range — or clear the filters.", None, None, "search") }}</div>
+  {% endif %}
+</div>

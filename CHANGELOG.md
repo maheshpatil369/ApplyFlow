@@ -58,6 +58,10 @@ Details, the list of issues found and the Railway upgrade steps: [docs/UPGRADE.m
   by the server, whether or not the website is open. Idle ticks do nothing; pre-send Gmail syncs are rate-limited.
 - A start time that passes while you review a campaign now means "start now" at activation.
 
+- **Settings → Audit log** now shows the whole history (every entry was already kept, only the newest 60 were
+  shown) with live search (all words must match: action, details, item, who, IP), filters for type, who and date range,
+  paging, links to the related draft/campaign/company/contact, and a CSV download of the filtered entries.
+
 ### Fixed
 - **New buttons could look dead after an update** (e.g. Quick Send did nothing): static files had no cache headers, so a
   browser could keep running an old `app.js` while the page HTML was new. Scripts and stylesheets are now loaded from

@@ -145,5 +145,11 @@ minute of their time, even when you are not on the website or your computer is o
 on time?** list shows what, if anything, would stop it (for example Live mode OFF, or Gmail needing a reconnect).
 If the server itself is down at the scheduled time, the email goes out as soon as it is back up.
 
-## 19. Theme
+## 19. Audit log
+**Settings → Audit log** lists everything ApplyFlow recorded: sign-ins, sending, approvals, campaign changes, settings,
+data exports and more. Nothing is dropped; use **Search** (results update as you type; every word must match), **Type**
+(a whole category or one exact event), **Who** (you, automation, system) and **From / To** dates. *Older / Newer* page
+through results; **Download CSV** exports exactly what is filtered. Secrets (passwords, tokens) are never written to it.
+
+## 20. Theme
 The ◐ button in the top bar cycles **System → Light → Dark**; *System* follows your device setting.
