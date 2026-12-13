@@ -20,7 +20,7 @@ from app.models import (
     JobSource,
     Resume,
 )
-from app.services.analytics import dashboard, summary
+from app.services.analytics import dashboard, summary, tracker
 from app.services.common import get_gmail_state, get_profile, local_day_bounds_utc, local_today, split_list
 from app.services.discovery import leads_today, rescore_all
 from app.services.drafts import live_sent_today
@@ -110,6 +110,7 @@ def overview(request: Request, db: Session = Depends(get_db)) -> Response:
             "today_start": start,
             "today_end": end,
             "dash": dashboard(db),
+            "track": tracker(db),
             "nav": "overview",
         },
     )

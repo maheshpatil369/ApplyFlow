@@ -59,7 +59,7 @@ def add_event(db: Session, app: Application, kind: str, detail: str = "", at: da
 
 
 # Stages before the application has actually been submitted; automatic updates only move forward from these.
-PRE_APPLY_STAGES = ("Interested", "Saved", "Preparing Application")
+PRE_APPLY_STAGES = ("Interested", "Saved", "To Apply", "Preparing Application")
 
 
 def set_stage(db: Session, app: Application, stage: str, reason: str = "", *, only_forward: bool = False) -> bool:

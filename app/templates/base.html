@@ -11,7 +11,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="ApplyFlow">
   <link rel="apple-touch-icon" href="/static/img/icon-180.png">
-  <meta name="htmx-config" content='{"includeIndicatorStyles": false, "allowEval": false, "allowScriptTags": false}'>
+  <meta name="htmx-config" content='{"includeIndicatorStyles": false, "allowEval": false, "allowScriptTags": false, "timeout": 30000}'>
   <meta name="robots" content="noindex, nofollow">
   <meta name="color-scheme" content="light dark">
   <title>{% block title %}ApplyFlow{% endblock %} · ApplyFlow</title>
@@ -23,9 +23,10 @@
   <link rel="stylesheet" href="{{ static_url('css/toasts.css') }}">
   <script src="{{ static_url('js/htmx.min.js') }}" defer></script>
   <script src="{{ static_url('js/app.js') }}" defer></script>
+  <script src="{{ static_url('js/offline.js') }}" defer></script>
 </head>
 {% set clock = clock_now() %}
-<body class="h-full" hx-headers='{"X-CSRF-Token": "{{ csrf }}"}' data-server-now="{{ clock.ms }}" data-tz="{{ clock.tz_name }}" data-tz-label="{{ clock.tz }}">
+<body class="h-full" {% if user %}data-signed-in data-sync-version="{{ sync_version }}"{% endif %} hx-headers='{"X-CSRF-Token": "{{ csrf }}"}' data-server-now="{{ clock.ms }}" data-tz="{{ clock.tz_name }}" data-tz-label="{{ clock.tz }}">
 <a href="#main" class="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-lg focus:bg-surface focus:px-3 focus:py-2 focus:shadow-pop">Skip to content</a>
 {% if user %}
 {% set sections = [
@@ -43,6 +44,8 @@
   ("Track", [
     ("applications", "/applications", "Applications", "briefcase"),
     ("followups", "/followups", "Follow-ups", "clock"),
+    ("reminders", "/reminders", "Reminders", "bell"),
+    ("offline", "/offline", "Offline copy", "download"),
     ("interviews", "/interviews", "Interview Prep", "mic"),
     ("resumes", "/resumes", "Resumes", "doc"),
   ]),
@@ -90,6 +93,7 @@
   <header class="safe-top sticky top-0 z-20 flex min-h-16 items-center gap-1.5 border-b border-slate-200 bg-surface/90 px-4 backdrop-blur sm:gap-3 sm:px-6">
     <button type="button" class="btn-ghost p-2 lg:hidden" data-toggle-sidebar aria-label="Open menu" aria-controls="sidebar" aria-expanded="false">{{ icon("menu") }}</button>
     <div class="min-w-0 flex-1 truncate text-sm text-slate-500"><span class="hidden sm:inline">{% block crumbs %}{% endblock %}</span></div>
+    <a href="/offline" data-sync-status hidden class="badge-slate whitespace-nowrap" aria-live="polite">Checking…</a>
     <time data-clock class="hidden whitespace-nowrap text-xs font-medium tabular-nums text-slate-500 sm:inline lg:hidden" title="Server time ({{ clock.tz_name }})"><span data-clock-time>{{ clock.time }}</span> <span class="text-slate-400">{{ clock.tz }}</span></time>
     {% if gmail_state and gmail_state.refresh_token_enc and gmail_state.auth_error %}
       <a href="/settings#gmail" class="badge-red no-underline" title="Google rejected the stored authorization. Reconnect Gmail.">{{ icon("alert", "h-3.5 w-3.5") }}<span class="hidden sm:inline">Reconnect Gmail</span></a>

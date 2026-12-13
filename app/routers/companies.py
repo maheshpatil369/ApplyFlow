@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import Response
+from fastapi.responses import JSONResponse, Response
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
@@ -38,6 +38,20 @@ from app.services.referrals import referral_links
 from app.services.resumes import all_resumes
 
 router = APIRouter(dependencies=[Depends(require_user), Depends(csrf_protect)])
+
+DIRECTORY_TEXT_FIELDS = (
+    ("city", 300),
+    ("country", 100),
+    ("company_type", 100),
+    ("industry", 200),
+    ("company_size", 100),
+    ("fit_priority", 20),
+    ("roles_of_interest", 5000),
+    ("required_skills", 5000),
+    ("fresher_info", 300),
+    ("remote_policy", 300),
+)
+PAGE_SIZE = 60
 
 
 def _company(db: Session, cid: int) -> Company:
@@ -84,14 +98,19 @@ def _stats(db: Session, company_ids: list[int]) -> dict[int, dict[str, int]]:
 
 
 @router.get("/companies")
-def company_list(request: Request, q: str = "", status: str = "", db: Session = Depends(get_db)) -> Response:
-    stmt = select(Company)
-    if q:
-        like = f"%{q[:100]}%"
-        stmt = stmt.where(or_(Company.name.ilike(like), Company.domain.ilike(like)))
-    if status in COMPANY_STATUSES:
-        stmt = stmt.where(Company.status == status)
-    companies = db.scalars(stmt.order_by(Company.updated_at.desc()).limit(300)).all()
+def company_list(request: Request, page: int = 1, view: str = "", db: Session = Depends(get_db)) -> Response:
+    from app.services.directory import DirectoryFilters, applied_company_ids, facets, filtered
+
+    f = DirectoryFilters.from_query(request.query_params)
+    if view in ("grid", "table"):
+        request.session["company_view"] = view
+    view = request.session.get("company_view", "grid")
+    stmt = filtered(db, f)
+    total = int(db.scalar(select(func.count()).select_from(stmt.subquery())) or 0)
+    pages = max(1, (total + PAGE_SIZE - 1) // PAGE_SIZE)
+    page = max(1, min(page, pages))
+    companies = db.scalars(stmt.order_by(Company.name).offset((page - 1) * PAGE_SIZE).limit(PAGE_SIZE)).all()
+    params = {k: v for k, v in request.query_params.items() if k != "page" and v}
     return render(
         request,
         db,
@@ -99,12 +118,170 @@ def company_list(request: Request, q: str = "", status: str = "", db: Session = 
         {
             "companies": companies,
             "stats": _stats(db, [c.id for c in companies]),
-            "q": q,
-            "status": status,
+            "applied_ids": applied_company_ids(db),
+            "f": f,
+            "facets": facets(db),
+            "total": total,
+            "grand_total": db.scalar(select(func.count(Company.id))) or 0,
+            "page": page,
+            "pages": pages,
+            "params": params,
+            "view": view,
             "statuses": COMPANY_STATUSES,
             "nav": "companies",
         },
     )
+
+
+@router.get("/companies/lookup")
+def company_lookup(q: str = "", db: Session = Depends(get_db)) -> JSONResponse:
+    """Company picker: matching directory entries with the details used to pre-fill forms."""
+    from sqlalchemy import case
+
+    from app.services.company_import import city_terms
+
+    q = q.strip()[:100]
+    if len(q) < 1:
+        return JSONResponse({"results": []})
+    like = f"%{q.lower()}%"
+    name_hit = func.lower(Company.name).like(like)
+    cond = or_(
+        name_hit,
+        func.lower(Company.domain).like(like),
+        func.lower(Company.industry).like(like),
+        func.lower(Company.company_type).like(like),
+        *[func.lower(Company.city).like(f"%{t.lower()}%") for t in city_terms(q)],
+    )
+    rows = db.scalars(
+        select(Company).where(cond).order_by(case((name_hit, 0), else_=1), func.length(Company.name), Company.name).limit(12)
+    ).all()
+    return JSONResponse({"results": [company_json(c) for c in rows]})
+
+
+def company_json(c: Company) -> dict[str, object]:
+    return {
+        "id": c.id,
+        "name": c.name,
+        "city": c.city,
+        "country": c.country,
+        "company_type": c.company_type,
+        "industry": c.industry,
+        "website_url": c.website_url or (f"https://{c.domain}" if c.domain else ""),
+        "careers_url": c.careers_url,
+        "linkedin_url": c.linkedin_url,
+        "required_skills": c.required_skills,
+        "roles_of_interest": c.roles_of_interest,
+        "status": c.status,
+        "fit_priority": c.fit_priority,
+    }
+
+
+@router.get("/companies/discover")
+def company_discover(request: Request, db: Session = Depends(get_db)) -> Response:
+    from app.services.directory import DirectoryFilters, facets, recommend
+
+    f = DirectoryFilters.from_query(request.query_params)
+    profile = get_profile(db)
+    recs = recommend(db, profile, f)
+    return render(request, db, "companies/discover.html", {"recs": recs, "f": f, "facets": facets(db), "nav": "companies"})
+
+
+@router.get("/companies/import")
+def company_import_page(request: Request, db: Session = Depends(get_db)) -> Response:
+    from app.models import ImportBatch
+
+    batches = db.scalars(select(ImportBatch).where(ImportBatch.kind == "companies").order_by(ImportBatch.created_at.desc()).limit(20)).all()
+    return render(request, db, "companies/import.html", {"batches": batches, "preview": None, "nav": "companies"})
+
+
+@router.post("/companies/import")
+async def company_import_upload(request: Request, db: Session = Depends(get_db)) -> Response:
+    """Upload -> dry run (nothing saved) -> statistics -> confirm."""
+    import uuid
+    from pathlib import Path
+
+    from app.config import get_settings
+    from app.models import ImportBatch
+    from app.services.company_import import CompanyImportError, import_workbook
+    from app.uploads import UploadTooLarge, read_upload_limited
+
+    form = await request.form()
+    upload = form.get("file")
+    filename = str(getattr(upload, "filename", "") or "")
+    if not filename.lower().endswith(".xlsx"):
+        flash(request, "Choose an .xlsx Excel file.", "error")
+        return redirect("/companies/import")
+    settings = get_settings()
+    try:
+        data = await read_upload_limited(upload, settings.max_import_mb * 1024 * 1024)  # type: ignore[arg-type]
+    except UploadTooLarge:
+        flash(request, f"File exceeds {settings.max_import_mb} MB.", "error")
+        return redirect("/companies/import")
+    safe = Path(filename).name[:200]
+    try:
+        result = import_workbook(db, data, safe, dry_run=True)
+    except CompanyImportError as exc:
+        flash(request, str(exc), "error")
+        return redirect("/companies/import")
+    stored = f"{uuid.uuid4().hex}.xlsx"
+    settings.import_dir.mkdir(parents=True, exist_ok=True)
+    (settings.import_dir / stored).write_bytes(data)
+    batch = ImportBatch(kind="companies", filename=safe, stored_name=stored, status="preview", summary=result.as_dict())
+    batch.total_rows = result.total("rows")
+    db.add(batch)
+    db.commit()
+    return redirect(f"/companies/import/{batch.id}")
+
+
+@router.get("/companies/import/{bid}")
+def company_import_preview(bid: int, request: Request, db: Session = Depends(get_db)) -> Response:
+    from app.models import ImportBatch
+
+    batch = db.get(ImportBatch, bid)
+    if batch is None or batch.kind != "companies":
+        raise HTTPException(404, "Import not found")
+    batches = db.scalars(select(ImportBatch).where(ImportBatch.kind == "companies").order_by(ImportBatch.created_at.desc()).limit(20)).all()
+    return render(request, db, "companies/import.html", {"batches": batches, "preview": batch, "nav": "companies"})
+
+
+@router.post("/companies/import/{bid}/commit")
+async def company_import_commit(bid: int, request: Request, db: Session = Depends(get_db)) -> Response:
+    from app.config import get_settings
+    from app.models import ImportBatch
+    from app.services.company_import import CompanyImportError, import_workbook
+
+    form = await request.form()
+    batch = db.get(ImportBatch, bid)
+    if batch is None or batch.kind != "companies":
+        raise HTTPException(404, "Import not found")
+    if batch.status != "preview":
+        flash(request, "This file was already imported.", "info")
+        return redirect(f"/companies/import/{batch.id}")
+    path = get_settings().import_dir / batch.stored_name
+    if not batch.stored_name or not path.is_file():
+        flash(request, "The uploaded file is no longer available. Upload it again.", "error")
+        return redirect("/companies/import")
+    try:
+        result = import_workbook(db, path.read_bytes(), batch.filename, overwrite=form_bool(form, "overwrite"), batch=batch)
+    except CompanyImportError as exc:
+        db.rollback()
+        flash(request, str(exc), "error")
+        return redirect(f"/companies/import/{batch.id}")
+    batch.summary = result.as_dict()
+    batch.status = "committed"
+    batch.imported = result.total("created")
+    batch.duplicates = result.total("updated") + result.total("unchanged")
+    batch.invalid = result.total("skipped")
+    audit(db, "companies.imported", "import", batch.id, actor=request.state.user.username, **batch.summary["totals"])
+    db.commit()
+    path.unlink(missing_ok=True)
+    t = batch.summary["totals"]
+    flash(
+        request,
+        f"Imported {batch.filename}: {t['created']} new, {t['updated']} updated, {t['unchanged']} unchanged, {t['skipped']} skipped.",
+        "success",
+    )
+    return redirect(f"/companies/import/{batch.id}")
 
 
 @router.post("/companies")
@@ -278,6 +455,16 @@ async def company_update(cid: int, request: Request, db: Session = Depends(get_d
     company.ats_type, company.ats_identifier = (ats, ident) if ats and ident else ("", "")
     company.notes = str(form.get("notes", "")).strip()[:5000]
     company.additional_info = str(form.get("additional_info", "")).strip()[:5000]
+    if "city" in form:  # directory fields
+        linkedin = str(form.get("linkedin_url", "")).strip()
+        website = str(form.get("website_url", "")).strip()
+        for label, url in (("LinkedIn", linkedin), ("Website", website)):
+            if url and not nz.is_http_url(url):
+                flash(request, f"{label} must be an http(s) URL.", "error")
+                return redirect(f"/companies/{company.id}")
+        company.linkedin_url, company.website_url = linkedin[:500], website[:500]
+        for attr, limit in DIRECTORY_TEXT_FIELDS:
+            setattr(company, attr, str(form.get(attr, "")).strip()[:limit])
     audit(db, "company.edited", "company", company.id, actor=request.state.user.username)
     db.commit()
     flash(request, "Company details saved.", "success")

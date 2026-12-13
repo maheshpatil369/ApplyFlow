@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% from "macros.html" import icon, empty %}
+{% block title %}Import companies{% endblock %}
+{% block crumbs %}<a href="/companies">Company Directory</a> / Import Excel{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Import companies from Excel</h1>
+    <p class="page-sub">Every sheet is read. Company sheets, HR contact sheets, job vacancy sheets and application trackers are recognised by their column headers; other sheets are skipped with a reason. Importing the same file again only fills in new information — no duplicates.</p></div>
+  <a href="/companies" class="btn-secondary">{{ icon("building", "h-4 w-4") }} Directory</a>
+</div>
+
+{% if preview %}{% set s = preview.summary %}{% set t = s.totals or {} %}
+<section class="card mb-6" aria-labelledby="pv">
+  <div class="card-header"><h2 id="pv">{{ preview.filename }}</h2>
+    <span class="{{ 'badge-green' if preview.status == 'committed' else 'badge-amber' }}">{{ 'Imported' if preview.status == 'committed' else 'Preview — nothing saved yet' }}</span></div>
+  <div class="card-body space-y-4">
+    <dl class="grid grid-cols-2 gap-3 sm:grid-cols-5">
+      {% for k, label in [("rows","Rows"),("created","New"),("updated","Updated"),("unchanged","Unchanged"),("skipped","Skipped")] %}
+      <div class="rounded-lg bg-slate-50 p-3"><dt class="text-xs text-slate-500">{{ label }}</dt><dd class="text-xl font-semibold">{{ t[k] or 0 }}</dd></div>
+      {% endfor %}
+    </dl>
+    <div class="table-wrap"><table class="table">
+      <thead><tr><th>Sheet</th><th>Read as</th><th>Rows</th><th>New</th><th>Updated</th><th>Unchanged</th><th>Skipped</th></tr></thead>
+      <tbody class="divide-y divide-slate-200/70">
+      {% for sh in s.sheets or [] %}
+        <tr><td class="font-medium">{{ sh.sheet }}</td>
+          {% if sh.kind == "skipped" %}<td colspan="6" class="text-xs text-slate-500">Skipped: {{ sh.reason }}</td>
+          {% else %}<td><span class="badge-slate">{{ sh.kind }}</span></td><td>{{ sh.rows }}</td><td>{{ sh.created }}</td><td>{{ sh.updated }}</td><td>{{ sh.unchanged }}</td><td>{{ sh.skipped }}</td>{% endif %}</tr>
+        {% if sh.errors %}<tr><td colspan="7"><ul class="list-disc pl-5 text-xs text-red-700">{% for e in sh.errors %}<li>{{ e }}</li>{% endfor %}</ul></td></tr>{% endif %}
+      {% endfor %}
+      </tbody></table></div>
+    {% if preview.status == "preview" %}
+    <form method="post" action="/companies/import/{{ preview.id }}/commit" class="flex flex-wrap items-center gap-3" data-once>
+      <input type="hidden" name="csrf_token" value="{{ csrf }}">
+      <label class="flex items-center gap-2 text-sm"><input class="check" type="checkbox" name="overwrite" value="1"> Replace existing non-empty values with the file's values</label>
+      <button class="btn-primary">{{ icon("check", "h-4 w-4") }} Import now</button>
+      <a href="/companies/import" class="btn-ghost">Cancel</a>
+    </form>
+    <p class="help">By default only empty fields are filled; information you already have is kept.</p>
+    {% else %}
+    <a href="/companies" class="btn-primary">Open Company Directory</a>
+    {% endif %}
+  </div>
+</section>
+{% endif %}
+
+<form method="post" action="/companies/import" enctype="multipart/form-data" class="card card-body mb-6 flex flex-wrap items-end gap-3" data-once data-online-only>
+  <input type="hidden" name="csrf_token" value="{{ csrf }}">
+  <div class="min-w-0 flex-1"><label class="label" for="file">Excel file (.xlsx)</label><input class="input" type="file" id="file" name="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required></div>
+  <button class="btn-primary">{{ icon("upload", "h-4 w-4") }} Preview import</button>
+</form>
+
+<section class="card" aria-labelledby="hist">
+  <div class="card-header"><h2 id="hist">Import history</h2></div>
+  {% if batches %}
+  <div class="table-wrap"><table class="table">
+    <thead><tr><th>File</th><th>When</th><th>Status</th><th>New</th><th>Updated/unchanged</th><th>Skipped</th></tr></thead>
+    <tbody class="divide-y divide-slate-200/70">
+    {% for b in batches %}<tr><td><a href="/companies/import/{{ b.id }}" class="font-medium">{{ b.filename }}</a></td><td class="text-xs">{{ b.created_at | localdt }}</td>
+      <td><span class="{{ 'badge-green' if b.status == 'committed' else 'badge-amber' }}">{{ b.status }}</span></td><td>{{ b.imported }}</td><td>{{ b.duplicates }}</td><td>{{ b.invalid }}</td></tr>{% endfor %}
+    </tbody></table></div>
+  {% else %}<div class="card-body">{{ empty("No imports yet", "Upload your company spreadsheet above.", None, None, "upload") }}</div>{% endif %}
+</section>
+{% endblock %}

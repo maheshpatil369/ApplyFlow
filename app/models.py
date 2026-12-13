@@ -56,6 +56,7 @@ EXPERIENCE_LEVELS = ("fresher", "entry-level", "internship", "0-2 years")
 APPLICATION_STAGES = (
     "Interested",
     "Saved",
+    "To Apply",
     "Preparing Application",
     "Applied",
     "Assessment",
@@ -63,8 +64,10 @@ APPLICATION_STAGES = (
     "Offer",
     "Selected",
     "Rejected",
+    "On Hold",
     "Withdrawn",
 )
+REMINDER_KINDS = ("application", "deadline", "interview", "followup", "other")
 CONTACT_STATUSES = (
     "Not Contacted",
     "Connection Requested",
@@ -263,7 +266,7 @@ class JobPosting(Base, TimestampMixin):
 class ImportBatch(Base):
     __tablename__ = "import_batches"
     id: Mapped[int] = mapped_column(primary_key=True)
-    kind: Mapped[str] = mapped_column(String(20), nullable=False)  # contacts|jobs
+    kind: Mapped[str] = mapped_column(String(20), nullable=False)  # contacts|jobs|companies
     filename: Mapped[str] = mapped_column(String(300), nullable=False)
     stored_name: Mapped[str] = mapped_column(String(100), default="", nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, nullable=False)
@@ -274,6 +277,7 @@ class ImportBatch(Base):
     invalid: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     mapping: Mapped[dict[str, str]] = mapped_column(JSON, default=dict)
     errors: Mapped[list[str]] = mapped_column(JSON, default=list)
+    summary: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)  # company imports: per-sheet statistics
 
 
 class Contact(Base, TimestampMixin):
@@ -361,6 +365,10 @@ class Application(Base, TimestampMixin):
     resume_id: Mapped[int | None] = mapped_column(ForeignKey("resumes.id", ondelete="SET NULL"))
     company: Mapped[str] = mapped_column(String(200), nullable=False)
     job_title: Mapped[str] = mapped_column(String(300), nullable=False)
+    job_url: Mapped[str] = mapped_column(String(1500), default="", nullable=False)
+    job_description: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    deadline: Mapped[date | None] = mapped_column(Date, index=True)
+    client_uuid: Mapped[str | None] = mapped_column(String(36), unique=True)  # created offline: id from the browser
     stage: Mapped[str] = mapped_column(String(30), default="Interested", nullable=False, index=True)
     application_method: Mapped[str] = mapped_column(String(40), default="", nullable=False)
     portal_applied_at: Mapped[date | None] = mapped_column(Date)
@@ -584,6 +592,22 @@ class Company(Base, TimestampMixin):
     additional_info: Mapped[str] = mapped_column(Text, default="", nullable=False)
     notes: Mapped[str] = mapped_column(Text, default="", nullable=False)
     source_id: Mapped[int | None] = mapped_column(ForeignKey("job_sources.id", ondelete="SET NULL"))
+    # Directory fields (Excel imports or typed by you). Empty means "not known"; nothing is guessed.
+    city: Mapped[str] = mapped_column(String(300), default="", nullable=False, index=True)
+    country: Mapped[str] = mapped_column(String(100), default="", nullable=False)
+    company_type: Mapped[str] = mapped_column(String(100), default="", nullable=False, index=True)
+    linkedin_url: Mapped[str] = mapped_column(String(500), default="", nullable=False)
+    founded_year: Mapped[int | None] = mapped_column(Integer)
+    hiring_status: Mapped[str] = mapped_column(String(200), default="", nullable=False)
+    fit_priority: Mapped[str] = mapped_column(String(20), default="", nullable=False)
+    roles_of_interest: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    required_skills: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    fresher_info: Mapped[str] = mapped_column(String(300), default="", nullable=False)
+    remote_policy: Mapped[str] = mapped_column(String(300), default="", nullable=False)
+    india_eligibility: Mapped[str] = mapped_column(String(200), default="", nullable=False)
+    extra: Mapped[dict[str, str]] = mapped_column(JSON, default=dict)  # other imported columns, "Sheet: Column" -> value
+    import_refs: Mapped[list[str]] = mapped_column(JSON, default=list)  # "file#sheet#row-id" each import came from
+    client_uuid: Mapped[str | None] = mapped_column(String(36), unique=True)  # created offline: id from the browser
 
     source: Mapped[JobSource | None] = relationship()
 
@@ -743,3 +767,39 @@ class InterviewQuestion(Base, TimestampMixin):
     question: Mapped[str] = mapped_column(Text, nullable=False)
     answer: Mapped[str] = mapped_column(Text, default="", nullable=False)
     origin: Mapped[str] = mapped_column(String(20), default="generated", nullable=False)  # generated|manual
+
+
+# ---------------------------------------------------------------- reminders & offline sync
+
+
+class Reminder(Base, TimestampMixin):
+    """Your own reminder (apply by, prepare for, follow up with...). Interview dates, follow-up dates and application
+    deadlines are shown alongside these; they are not copied into this table."""
+
+    __tablename__ = "reminders"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    title: Mapped[str] = mapped_column(String(300), nullable=False)
+    kind: Mapped[str] = mapped_column(String(20), default="other", nullable=False)
+    due_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, index=True)
+    application_id: Mapped[int | None] = mapped_column(ForeignKey("applications.id", ondelete="CASCADE"), index=True)
+    company_id: Mapped[int | None] = mapped_column(ForeignKey("companies.id", ondelete="SET NULL"), index=True)
+    notes: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    done_at: Mapped[datetime | None] = mapped_column(DateTime)
+    client_uuid: Mapped[str | None] = mapped_column(String(36), unique=True)
+
+    application: Mapped[Application | None] = relationship()
+    company: Mapped[Company | None] = relationship()
+
+
+class SyncOp(Base):
+    """One change queued by the offline app. The browser-generated ``op_id`` makes replays harmless: an op that was
+    already applied returns its stored result instead of being applied twice."""
+
+    __tablename__ = "sync_ops"
+    op_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    entity: Mapped[str] = mapped_column(String(20), nullable=False)
+    action: Mapped[str] = mapped_column(String(20), nullable=False)
+    entity_id: Mapped[int | None] = mapped_column(Integer)
+    status: Mapped[str] = mapped_column(String(20), nullable=False)  # applied|merged|conflict|rejected
+    result: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    applied_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, nullable=False)

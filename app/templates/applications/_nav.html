@@ -1,6 +1,6 @@
 {% from "macros.html" import icon %}
 <nav class="mb-4 flex flex-wrap gap-1" aria-label="Application views">
-  {% for key, href, label, ico in [("list", "/applications", "Table", "doc"), ("board", "/applications/board", "Board", "kanban"), ("calendar", "/applications/calendar", "Calendar", "clock")] %}
+  {% for key, href, label, ico in [("list", "/applications", "Table", "doc"), ("board", "/applications/board", "Board", "kanban"), ("calendar", "/applications/calendar", "Calendar", "clock"), ("timeline", "/applications/timeline", "Timeline", "activity")] %}
   <a href="{{ href }}" class="{{ 'btn-primary' if view == key else 'btn-secondary' }} btn-sm" {% if view == key %}aria-current="page"{% endif %}>{{ icon(ico, "h-4 w-4") }} {{ label }}</a>
   {% endfor %}
 </nav>

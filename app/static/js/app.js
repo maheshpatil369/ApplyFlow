@@ -785,6 +785,7 @@
   // Global copy buttons: <button data-copy="text"> or <button data-copy-target="#element-id">.
   // Text is copied with the Clipboard API (falling back to a hidden textarea) and confirmed with a short toast;
   // the page never navigates.
+  window.quickToast = function (text, ok) { quickToast(text, ok); };
   function quickToast(text, ok) {
     var stack = document.querySelector("[data-toasts]");
     if (!stack) return;
@@ -847,4 +848,173 @@
     if (ta) { ta.value = ""; ta.focus(); if (ta.matches("[data-counter]")) updateCounter(ta); }
   });
   onReady(function () { document.querySelectorAll("textarea[data-counter]").forEach(updateCounter); });
+
+  // Company picker: searches /companies/lookup (or the offline copy) and fills the form from the chosen company.
+  onReady(function () {
+    document.querySelectorAll("[data-company-picker]").forEach(function (box) {
+      var form = box.closest("form");
+      var input = box.querySelector("[data-picker-input]");
+      var list = box.querySelector("[data-picker-results]");
+      var card = box.querySelector("[data-picker-card]");
+      var hidden = form.querySelector("[data-picker-id]");
+      var timer = null, items = [], active = -1, picked = input.value;
+      function esc(t) { var d = document.createElement("div"); d.textContent = t == null ? "" : String(t); return d.innerHTML; }
+      function close() { list.classList.add("hidden"); input.setAttribute("aria-expanded", "false"); active = -1; }
+      function choose(c) {
+        input.value = c.name; picked = c.name; hidden.value = c.id || "";
+        form.querySelectorAll("[data-picker-fill]").forEach(function (f) {
+          var v = c[f.getAttribute("data-picker-fill")];
+          if (v && !f.value) f.value = v;
+        });
+        var bits = [c.city, c.industry, c.company_type].filter(Boolean).map(esc).join(" · ");
+        card.innerHTML = "<strong>" + esc(c.name) + "</strong>" + (bits ? " · " + bits : "") +
+          (c.careers_url ? ' · <a target="_blank" rel="noopener noreferrer" href="' + esc(c.careers_url) + '">careers ↗</a>' : "") +
+          (c.required_skills ? "<br>Skills: " + esc(c.required_skills.slice(0, 200)) : "");
+        card.classList.remove("hidden");
+        close();
+      }
+      function draw() {
+        if (!items.length) { list.innerHTML = '<li class="px-3 py-2 text-sm text-slate-500">No match — a new company will be added.</li>'; }
+        else list.innerHTML = items.map(function (c, i) {
+          return '<li role="option" id="pk-' + i + '" data-i="' + i + '" aria-selected="' + (i === active) + '" class="cursor-pointer px-3 py-2 text-sm ' +
+            (i === active ? "bg-brand-50 dark:bg-slate-800" : "") + '"><span class="font-medium">' + esc(c.name) + '</span><span class="block truncate text-xs text-slate-500">' +
+            esc([c.city, c.industry, c.company_type].filter(Boolean).join(" · ")) + "</span></li>";
+        }).join("");
+        list.classList.remove("hidden"); input.setAttribute("aria-expanded", "true");
+        if (active >= 0) input.setAttribute("aria-activedescendant", "pk-" + active); else input.removeAttribute("aria-activedescendant");
+      }
+      function search() {
+        var q = input.value.trim();
+        if (q.length < 1) { close(); return; }
+        var local = window.ApplyFlowOffline && !navigator.onLine ? window.ApplyFlowOffline.searchCompanies(q) : null;
+        var p = local || fetch("/companies/lookup?q=" + encodeURIComponent(q), { credentials: "same-origin" })
+          .then(function (r) { return r.ok ? r.json() : { results: [] }; }).then(function (d) { return d.results || []; })
+          .catch(function () { return window.ApplyFlowOffline ? window.ApplyFlowOffline.searchCompanies(q) : []; });
+        Promise.resolve(p).then(function (res) { if (input.value.trim() === q) { items = res.slice(0, 12); active = -1; draw(); } });
+      }
+      input.addEventListener("input", function () {
+        if (input.value !== picked) { hidden.value = ""; card.classList.add("hidden"); }
+        clearTimeout(timer); timer = setTimeout(search, 180);
+      });
+      input.addEventListener("keydown", function (e) {
+        if (list.classList.contains("hidden")) return;
+        if (e.key === "ArrowDown") { active = Math.min(items.length - 1, active + 1); draw(); e.preventDefault(); }
+        else if (e.key === "ArrowUp") { active = Math.max(0, active - 1); draw(); e.preventDefault(); }
+        else if (e.key === "Enter" && active >= 0) { choose(items[active]); e.preventDefault(); }
+        else if (e.key === "Escape") close();
+      });
+      list.addEventListener("mousedown", function (e) {
+        var li = e.target.closest("[data-i]"); if (li) { e.preventDefault(); choose(items[+li.getAttribute("data-i")]); }
+      });
+      input.addEventListener("blur", function () { setTimeout(close, 120); });
+    });
+  });
+
+  // ---------------------------------------------------------------- navigation & stability
+  // 1) Unsaved form text survives Back/Forward, reloads and failed saves (sessionStorage: this tab only, never sent anywhere).
+  // 2) A POST form can't be submitted twice while the first request is still running (no duplicate records or emails).
+  // 3) A page restored from the back/forward cache is reloaded so it never shows stale data.
+  // 4) Background (htmx) request failures show a clear message instead of failing silently.
+  (function () {
+    var DRAFT_FIELDS = "textarea, select, input:not([type]), input[type=text], input[type=email], input[type=url], input[type=search], " +
+      "input[type=date], input[type=time], input[type=number], input[type=tel]";
+    function postForms() {
+      return Array.prototype.filter.call(document.forms, function (f) {
+        return (f.getAttribute("method") || "").toLowerCase() === "post" && !f.hasAttribute("data-no-draft") && f.getAttribute("action") !== "/logout";
+      });
+    }
+    function keyOf(form) {
+      var forms = postForms();
+      return "afdraft:" + location.pathname + location.search + "|" + (form.getAttribute("action") || "") + "|" + forms.filter(function (f) {
+        return (f.getAttribute("action") || "") === (form.getAttribute("action") || "");
+      }).indexOf(form);
+    }
+    function fields(form) {
+      return Array.prototype.filter.call(form.querySelectorAll(DRAFT_FIELDS), function (el) {
+        return el.name && el.name !== "csrf_token" && !el.disabled && !el.hasAttribute("data-no-draft") && !/password/i.test(el.name);
+      });
+    }
+    function isDefault(el) {
+      if (el.tagName === "SELECT") return Array.prototype.every.call(el.options, function (o) { return o.selected === o.defaultSelected; });
+      return el.value === el.defaultValue;
+    }
+    function store(k, v) { try { if (v) sessionStorage.setItem(k, JSON.stringify(v)); else sessionStorage.removeItem(k); } catch (e) { /* storage full or blocked */ } }
+    function read(k) { try { return JSON.parse(sessionStorage.getItem(k) || "null"); } catch (e) { return null; } }
+    function snapshot(form) {
+      var out = {}, any = false;
+      fields(form).forEach(function (el) { if (!isDefault(el)) { out[el.name + "#" + fields(form).filter(function (x) { return x.name === el.name; }).indexOf(el)] = el.value; any = true; } });
+      return any ? { at: Date.now(), values: out } : null;
+    }
+    function restore(form, draft) {
+      if (!draft || !draft.values || Date.now() - draft.at > 24 * 3600 * 1000) return false;
+      var used = false;
+      fields(form).forEach(function (el) {
+        var k = el.name + "#" + fields(form).filter(function (x) { return x.name === el.name; }).indexOf(el);
+        if (Object.prototype.hasOwnProperty.call(draft.values, k) && isDefault(el) && el.value !== draft.values[k]) {
+          el.value = draft.values[k]; used = true;
+          el.dispatchEvent(new Event("input", { bubbles: true }));
+        }
+      });
+      return used;
+    }
+    var saveTimer = null;
+    function onEdit(e) {
+      var form = e.target && e.target.form;
+      if (!form || postForms().indexOf(form) < 0) return;
+      clearTimeout(saveTimer);
+      saveTimer = setTimeout(function () { store(keyOf(form), snapshot(form)); }, 250);
+    }
+    document.addEventListener("input", onEdit);
+    document.addEventListener("change", onEdit);
+
+    // Bubble phase: runs after confirmations and offline checks, so it only sees submits that really go ahead.
+    document.addEventListener("submit", function (e) {
+      var form = e.target;
+      if (e.defaultPrevented || (form.getAttribute("method") || "").toLowerCase() !== "post" || form.hasAttribute("hx-post")) return;
+      if (form._afSubmitting && Date.now() - form._afSubmitting < 15000) { e.preventDefault(); return; }
+      form._afSubmitting = Date.now();
+      form.setAttribute("aria-busy", "true");
+      if (postForms().indexOf(form) >= 0) {
+        var k = keyOf(form);
+        store("afpending:" + location.pathname, { key: k, draft: snapshot(form) || read(k) });
+        store(k, null);
+      }
+    });
+
+    function restoreAll() {
+      var failed = !!document.querySelector("[data-flash].alert-error, [data-flash].alert-warning");
+      var pending = read("afpending:" + location.pathname);
+      if (pending) {
+        // The page we came back to after submitting: keep the text only if the save failed.
+        store("afpending:" + location.pathname, null);
+        if (failed && pending.draft) store(pending.key, pending.draft);
+      }
+      var restored = 0;
+      postForms().forEach(function (form) {
+        form._afSubmitting = 0; form.removeAttribute("aria-busy");
+        if (restore(form, read(keyOf(form)))) restored++;
+      });
+      if (restored && window.quickToast) window.quickToast("Restored your unsaved changes on this page.", true);
+    }
+    onReady(restoreAll);
+
+    window.addEventListener("pageshow", function (e) {
+      if (!e.persisted) return;
+      // Back/Forward cache: unsaved text is in sessionStorage, so a fresh load loses nothing and shows current data.
+      postForms().forEach(function (form) { var d = snapshot(form); if (d) store(keyOf(form), d); });
+      location.reload();
+    });
+
+    document.addEventListener("htmx:responseError", function (e) {
+      var st = e.detail && e.detail.xhr ? e.detail.xhr.status : 0;
+      var msg = st === 401 ? "Your session ended — sign in again." : st === 403 ? "This page is out of date. Reload it and try again." :
+        st === 429 ? "Too many requests — wait a moment and try again." : "Something went wrong (" + st + "). Nothing was changed; try again.";
+      if (window.quickToast) window.quickToast(msg, false);
+    });
+    document.addEventListener("htmx:sendError", function () {
+      if (window.ApplyFlowOffline) window.ApplyFlowOffline.ping();
+      if (window.quickToast) window.quickToast(navigator.onLine ? "Couldn't reach ApplyFlow. Check your connection and try again." : "You're offline — this needs a connection.", false);
+    });
+    document.addEventListener("htmx:timeout", function () { if (window.quickToast) window.quickToast("The request took too long. Try again.", false); });
+  })();
 })();

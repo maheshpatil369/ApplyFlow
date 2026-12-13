@@ -7,16 +7,29 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.responses import JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
+from sqlalchemy.orm import Session
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.sessions import SessionMiddleware
 
 from app.config import get_settings
-from app.deps import LoginRequired, is_htmx, render
+from app.db import get_db
+from app.deps import LoginRequired, current_user, is_htmx, render
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
+OFFLINE_ASSETS = (
+    "css/app.css",
+    "css/info-tooltips.css",
+    "css/suggest.css",
+    "css/toasts.css",
+    "js/theme-init.js",
+    "js/htmx.min.js",
+    "js/app.js",
+    "js/offline.js",
+    "js/offline-app.js",
+)
 
 
 class _RedactFilter(logging.Filter):
@@ -121,10 +134,12 @@ def create_app() -> FastAPI:
         overview,
         quick_send,
         referrals,
+        reminders,
         resumes,
         smart_email,
         sources,
         studio,
+        sync,
         tracking,
     )
     from app.routers import (
@@ -148,6 +163,8 @@ def create_app() -> FastAPI:
         resumes,
         studio,
         followups,
+        reminders,
+        sync,
         tracking,
         sources,
         settings_router,
@@ -180,18 +197,24 @@ def create_app() -> FastAPI:
 
     @app.get("/sw.js", include_in_schema=False)
     def service_worker() -> Response:
-        # Network only: private pages are never cached. Offline, page loads get a short notice instead of an error.
-        js = (
-            "self.addEventListener('install',e=>self.skipWaiting());"
-            "self.addEventListener('activate',e=>e.waitUntil(self.clients.claim()));"
-            "self.addEventListener('fetch',e=>{if(e.request.mode!=='navigate')return;"
-            "e.respondWith(fetch(e.request).catch(()=>new Response("
-            '\'<!doctype html><meta name=viewport content="width=device-width,initial-scale=1"><title>Offline</title>'
-            '<body style="font:16px system-ui;padding:2rem;text-align:center"><h1>You\\\'re offline</h1>'
-            "<p>ApplyFlow needs a connection. Check your network and pull down to retry.</p>',"
-            "{headers:{'Content-Type':'text/html; charset=utf-8'}})))});"
-        )
+        # Offline-first shell: static files are cached; pages are fetched from the network and never cached
+        # (they hold private data). Offline, page loads get /offline, which shows the copy kept in IndexedDB.
+        import hashlib
+        import json
+
+        from app.templating import static_url
+
+        assets = [static_url(p) for p in OFFLINE_ASSETS]
+        version = hashlib.sha256("|".join(assets).encode()).hexdigest()[:12]
+        js = (STATIC_DIR / "js" / "sw.js").read_text(encoding="utf-8")
+        js = js.replace("__VERSION__", version).replace("__ASSETS__", json.dumps(["/offline", *assets]))
         return Response(js, media_type="text/javascript", headers={"Cache-Control": "no-cache", "Service-Worker-Allowed": "/"})
+
+    @app.get("/offline", include_in_schema=False)
+    def offline_page(request: Request, db: Session = Depends(get_db)) -> Response:
+        # No records in this page: it is cached by the service worker and filled in from IndexedDB.
+        request.state.user = current_user(request, db)
+        return render(request, None, "offline.html", {"nav": "offline"})
 
     @app.get("/healthz", include_in_schema=False)
     def healthz() -> JSONResponse:

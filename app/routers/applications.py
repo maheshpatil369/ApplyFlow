@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import date
+from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import Response
@@ -12,6 +13,7 @@ from sqlalchemy.orm import Session
 from app.db import get_db
 from app.deps import csrf_protect, flash, form_int, redirect, render, require_user, safe_back
 from app.models import APPLICATION_STAGES, EMAIL_STATUSES, Application, Contact, EmailDraft, EmailSendEvent, EmailTemplate, InboundMessage
+from app.services import normalize as nz
 from app.services.common import add_event, get_profile, local_today, set_stage
 from app.services.drafts import DraftError, check_draft, create_draft, default_template, live_sent_today
 from app.services.followups import FollowUpError, set_followup_status
@@ -96,8 +98,40 @@ def app_calendar(request: Request, db: Session = Depends(get_db)) -> Response:
         days.setdefault(a.portal_applied_at, []).append(
             {"kind": "Applied", "at": None, "title": a.job_title, "company": a.company, "href": f"/applications/{a.id}"}
         )
+    from app.services.reminders import agenda as reminder_agenda
+
+    for it in reminder_agenda(db, days_ahead=45):
+        if it.kind in ("interview", "followup") and it.reminder is None:
+            continue  # already listed above
+        if start <= it.day <= end:
+            label = "Deadline" if it.kind == "deadline" else "Reminder"
+            days.setdefault(it.day, []).append({"kind": label, "at": it.at, "title": it.title, "company": "", "href": it.href})
     agenda = sorted(days.items())
     return render(request, db, "applications/calendar.html", {"agenda": agenda, "today": today, "nav": "applications"})
+
+
+@router.get("/applications/timeline")
+def app_timeline(request: Request, company: str = "", db: Session = Depends(get_db)) -> Response:
+    """Every recorded event across applications, newest first; filter by company for its full history."""
+    from app.models import ApplicationEvent
+
+    company = company.strip()[:200]
+    stmt = select(ApplicationEvent).join(Application, Application.id == ApplicationEvent.application_id)
+    if company:
+        stmt = stmt.where(func.lower(Application.company) == company.lower())
+    events = db.scalars(stmt.order_by(ApplicationEvent.at.desc()).limit(300)).all()
+    by_company = db.execute(
+        select(Application.company, func.count(Application.id), func.max(Application.updated_at))
+        .group_by(Application.company)
+        .order_by(func.max(Application.updated_at).desc())
+        .limit(100)
+    ).all()
+    return render(
+        request,
+        db,
+        "applications/timeline.html",
+        {"events": events, "company": company, "by_company": by_company, "view": "timeline", "nav": "applications"},
+    )
 
 
 @router.post("/applications/{app_id}/stage")
@@ -116,33 +150,86 @@ async def app_stage(app_id: int, request: Request, db: Session = Depends(get_db)
 
 
 @router.get("/applications/new")
-def app_new_form(request: Request, contact_id: int | None = None, db: Session = Depends(get_db)) -> Response:
+def app_new_form(request: Request, contact_id: int | None = None, company_id: int | None = None, db: Session = Depends(get_db)) -> Response:
+    from app.models import Company, Resume
+
     contacts = db.scalars(
         select(Contact)
         .where(Contact.do_not_contact.is_(False), Contact.hard_bounced.is_(False), Contact.invalid.is_(False))
         .order_by(Contact.company)
     ).all()
     templates = db.scalars(select(EmailTemplate).where(EmailTemplate.kind != "followup").order_by(EmailTemplate.name)).all()
+    resumes = db.scalars(select(Resume).order_by(Resume.label)).all()
+    company = db.get(Company, company_id) if company_id else None
     return render(
         request,
         db,
         "applications/new.html",
-        {"contacts": contacts, "contact_id": contact_id, "templates": templates, "nav": "applications"},
+        {
+            "contacts": contacts,
+            "contact_id": contact_id,
+            "templates": templates,
+            "resumes": resumes,
+            "company": company,
+            "stages": APPLICATION_STAGES,
+            "nav": "applications",
+        },
     )
+
+
+def _apply_detail_fields(request: Request, db: Session, app: Application, form: Any) -> bool:
+    """Job URL, description, deadline, resume. Returns False (with a flash) on invalid input."""
+    url = str(form.get("job_url", "")).strip()
+    if url and not nz.is_http_url(url):
+        flash(request, "The job link must start with http:// or https://.", "error")
+        return False
+    app.job_url = url[:1500]
+    app.job_description = str(form.get("job_description", "")).strip()[:20000]
+    v = str(form.get("deadline", "")).strip()
+    try:
+        app.deadline = date.fromisoformat(v) if v else None
+    except ValueError:
+        flash(request, "Invalid deadline date.", "error")
+        return False
+    return True
 
 
 @router.post("/applications/new")
 async def app_new(request: Request, db: Session = Depends(get_db)) -> Response:
+    from app.models import Company, Resume
+    from app.services.company_import import find_duplicate_application
+    from app.services.directory import get_or_add_company
+
     form = await request.form()
-    company = str(form.get("company", "")).strip()
-    title = str(form.get("job_title", "")).strip()
+    company = nz.collapse_ws(str(form.get("company", "")))[:200]
+    title = nz.collapse_ws(str(form.get("job_title", "")))[:300]
     if not company or not title:
         flash(request, "Company and job title are required.", "error")
         return redirect("/applications/new")
-    app = Application(company=company[:200], job_title=title[:300], notes=str(form.get("notes", ""))[:5000])
+    cid_company = form_int(form, "company_id")
+    co = db.get(Company, cid_company) if cid_company else None
+    if co is not None and nz.norm_company(co.name) != nz.norm_company(company):
+        co = None  # the name was edited after picking: treat as a different company
+    dup = find_duplicate_application(db, company, title, co.id if co else None)
+    if dup is not None:
+        flash(
+            request,
+            f"You already track “{dup.job_title}” at {dup.company} (stage: {dup.stage}). Opened the existing record instead.",
+            "warning",
+        )
+        return redirect(f"/applications/{dup.id}")
+    if co is None:
+        co = get_or_add_company(db, company)  # every application belongs to a directory company
+    app = Application(company=co.name[:200], job_title=title, notes=str(form.get("notes", ""))[:5000], company_id=co.id)
+    if not _apply_detail_fields(request, db, app, form):
+        return redirect(f"/applications/new?company_id={co.id}")
+    stage = str(form.get("stage", "Interested"))
+    app.stage = stage if stage in APPLICATION_STAGES else "Interested"
+    rid = form_int(form, "resume_id")
+    app.resume_id = rid if rid and db.get(Resume, rid) is not None else None
     db.add(app)
     db.flush()
-    add_event(db, app, "created", "Application record created manually")
+    add_event(db, app, "created", f"Application record created manually ({app.stage})")
     cid = form_int(form, "contact_id")
     contact = db.get(Contact, cid) if cid else None
     if contact is None:
@@ -195,6 +282,7 @@ def app_detail(app_id: int, request: Request, db: Session = Depends(get_db)) -> 
             "resumes": resumes,
             "contacts": contacts,
             "methods": ("Company website", "Email", "Referral", "Job portal", "Campus / college", "Recruiter", "Other"),
+            "today": local_today(),
             "nav": "applications",
         },
     )
@@ -212,6 +300,9 @@ async def app_update(app_id: int, request: Request, db: Session = Depends(get_db
             flash(request, f"Invalid date for {field.replace('_', ' ')}.", "error")
     app.portal_reference = str(form.get("portal_reference", "")).strip()[:200]
     app.notes = str(form.get("notes", "")).strip()[:5000]
+    if "job_url" in form and not _apply_detail_fields(request, db, app, form):
+        db.rollback()
+        return redirect(f"/applications/{app.id}")
     if "application_method" in form:
         app.application_method = str(form.get("application_method", "")).strip()[:40]
     rid = form_int(form, "resume_id")

@@ -59,10 +59,38 @@
   <a href="/messages?kind=referral" class="btn-secondary btn-sm">{{ icon("sparkle", "h-4 w-4") }} Generate Referral Message</a>
   <a href="/messages?kind=hr_email" class="btn-secondary btn-sm">{{ icon("pen", "h-4 w-4") }} Generate Cold Email</a>
   <a href="/resumes" class="btn-secondary btn-sm">{{ icon("upload", "h-4 w-4") }} Upload Resume</a>
-  <a href="/sources/directory" class="btn-secondary btn-sm">{{ icon("building", "h-4 w-4") }} Add Company</a>
+  <a href="/companies" class="btn-secondary btn-sm">{{ icon("building", "h-4 w-4") }} Companies</a>
+  <a href="/companies/import" class="btn-secondary btn-sm">{{ icon("upload", "h-4 w-4") }} Import Excel</a>
+  <a href="/reminders" class="btn-secondary btn-sm">{{ icon("bell", "h-4 w-4") }} Reminders</a>
   <a href="/applications/new" class="btn-secondary btn-sm">{{ icon("briefcase", "h-4 w-4") }} Track Application</a>
   <a href="/referrals" class="btn-secondary btn-sm">{{ icon("users", "h-4 w-4") }} Find Recruiters</a>
 </nav>
+
+
+<section class="mt-6" aria-labelledby="cp">
+  <div class="mb-2 flex flex-wrap items-baseline justify-between gap-2"><h2 id="cp">Career progress</h2><span class="flex gap-2 text-sm"><a href="/applications/board">Kanban</a> · <a href="/applications">Table</a> · <a href="/applications/calendar">Calendar</a> · <a href="/applications/timeline">Timeline</a></span></div>
+  <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+    <a href="/companies" class="stat"><div class="stat-label">Companies</div><div class="stat-value">{{ track.companies }}</div><div class="stat-sub">{{ track.applied_to }} applied · {{ track.with_contacts }} with contacts</div></a>
+    <a href="/applications" class="stat"><div class="stat-label">Tracked jobs</div><div class="stat-value">{{ track.total_apps }}</div><div class="stat-sub">{{ track.pending }} pending</div></a>
+    <a href="/applications?stage=Applied" class="stat"><div class="stat-label">Submitted</div><div class="stat-value">{{ track.submitted }}</div><div class="stat-sub">applied or further</div></a>
+    <a href="/applications?stage=Interview" class="stat"><div class="stat-label">Interviews</div><div class="stat-value">{{ track.interviews }}</div><div class="stat-sub">incl. assessments</div></a>
+    <a href="/applications?stage=Offer" class="stat"><div class="stat-label">Offers</div><div class="stat-value">{{ track.offers }}</div><div class="stat-sub">offer or selected</div></a>
+    <a href="/applications?stage=Rejected" class="stat"><div class="stat-label">Rejected</div><div class="stat-value">{{ track.rejected }}</div><div class="stat-sub">{{ track.withdrawn }} withdrawn</div></a>
+  </div>
+  <div class="mt-4 grid gap-6 lg:grid-cols-3">
+    <section class="card lg:col-span-2"><div class="card-header"><h3 class="font-semibold">Monthly progress</h3><span class="text-xs text-slate-500">last 6 months</span></div>
+      <div class="card-body">{{ bar_chart(track.month_chart, "Applications per month", "applications tracked and submitted per month") }}</div></section>
+    <section class="card"><div class="card-header"><h3 class="font-semibold">Upcoming</h3><a href="/reminders" class="text-sm">All reminders</a></div>
+      {% if track.upcoming %}<ul class="divide-y divide-slate-200/70 text-sm">{% for it in track.upcoming %}
+        <li class="px-5 py-2"><a href="{{ it.href }}" class="block truncate font-medium text-slate-900">{{ it.title }}</a><span class="text-xs {{ 'text-red-600' if it.overdue else 'text-slate-500' }}">{{ it.kind }} · {{ it.day.strftime("%a %d %b") }}{% if it.overdue %} · overdue{% endif %}</span></li>{% endfor %}</ul>
+      {% else %}<p class="card-body text-sm text-slate-500">Nothing in the next two weeks. <a href="/reminders">Add a reminder</a>.</p>{% endif %}</section>
+    <section class="card lg:col-span-3"><div class="card-header"><h3 class="font-semibold">Companies by city</h3><a href="/companies/discover" class="text-sm">{{ track.not_applied }} not applied yet →</a></div>
+      {% if track.cities %}{% set mx = (track.cities | first)[1] %}
+      <ul class="card-body grid gap-2 sm:grid-cols-2">{% for city, n in track.cities %}
+        <li><a href="/companies?city={{ city | urlencode }}" class="flex items-center gap-2 text-sm"><span class="w-28 shrink-0 truncate">{{ city }}</span><svg class="h-2 flex-1" viewBox="0 0 100 2" preserveAspectRatio="none" aria-hidden="true"><rect class="fill-chart-1" width="{{ (100 * n / mx) | round(1) }}" height="2" rx="0.5"/></svg><span class="tabular-nums text-slate-500">{{ n }}</span></a></li>{% endfor %}</ul>
+      {% else %}<p class="card-body text-sm text-slate-500">Import companies to see where they are. <a href="/companies/import">Import Excel</a></p>{% endif %}</section>
+  </div>
+</section>
 
 {% if below_target and active_sources %}
 <div class="alert-info mt-4">{{ icon("alert", "h-5 w-5 shrink-0") }}<div><strong>{{ cards.new_today }} new relevant lead{{ '' if cards.new_today == 1 else 's' }} today</strong> (target {{ profile.daily_lead_target_min }}–{{ profile.daily_lead_target_max }}). ApplyFlow never invents leads — add more company boards in <a href="/sources">Sources</a> or research companies in <a href="/companies">Company Research</a>.</div></div>

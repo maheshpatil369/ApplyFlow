@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% from "macros.html" import icon, empty %}
+{% block title %}Applications timeline{% endblock %}
+{% block crumbs %}<a href="/applications">Job Applications</a> / Timeline{% endblock %}
+{% block content %}
+<div class="mb-4"><h1>Timeline{% if company %}: {{ company }}{% endif %}</h1><p class="mt-1 text-sm text-slate-500">Every stage change, email, reply and note recorded on your applications, newest first.</p></div>
+{% include "applications/_nav.html" %}
+<div class="grid gap-6 lg:grid-cols-3">
+  <section class="card lg:col-span-2">
+    {% if events %}
+    <ol class="card-body">{% for e in events %}{% set a = e.application %}
+      {% if loop.first or (e.at | localdate) != (loop.previtem.at | localdate) %}<li class="pb-2 pt-3 text-xs font-semibold uppercase tracking-wide text-slate-500 first:pt-0">{{ e.at | localdate }}</li>{% endif %}
+      <li class="relative border-l border-slate-200 pb-4 pl-5"><span class="absolute -left-[5px] top-1.5 h-2.5 w-2.5 rounded-full {% if e.kind == 'stage' %}bg-violet-500{% elif 'sent' in e.kind %}bg-emerald-500{% else %}bg-brand-500{% endif %}"></span>
+        <p class="text-sm"><a href="/applications/{{ a.id }}" class="font-medium text-slate-900">{{ a.job_title }}</a> · <a href="/applications/timeline?company={{ a.company | urlencode }}" class="text-slate-600">{{ a.company }}</a></p>
+        <p class="break-words text-sm text-slate-600">{{ e.kind.replace('_', ' ') | capitalize }}{% if e.detail %}: {{ e.detail }}{% endif %}</p>
+        <p class="text-xs text-slate-400">{{ e.at | localdt }}</p></li>
+    {% endfor %}</ol>
+    {% else %}<div class="p-5">{{ empty("No history yet", "Events appear here as you track and update applications.", "/applications/new", "Track an application", "activity") }}</div>{% endif %}
+  </section>
+  <aside class="card self-start">
+    <div class="card-header"><h2>By company</h2>{% if company %}<a href="/applications/timeline" class="text-sm">All</a>{% endif %}</div>
+    <ul class="divide-y divide-slate-200/70 text-sm">{% for name, n, last in by_company %}
+      <li><a href="/applications/timeline?company={{ name | urlencode }}" class="flex justify-between gap-2 px-5 py-2 {% if name == company %}font-semibold{% endif %}"><span class="truncate">{{ name }}</span><span class="text-slate-500">{{ n }}</span></a></li>
+    {% else %}<li class="px-5 py-3 text-slate-500">No applications yet.</li>{% endfor %}</ul>
+  </aside>
+</div>
+{% endblock %}

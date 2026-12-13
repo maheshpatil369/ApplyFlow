@@ -234,7 +234,7 @@
   .table th { @apply bg-slate-50 px-3 py-2.5 text-left text-xs font-semibold uppercase tracking-wide text-slate-500; }
   .table td { @apply px-3 py-3 align-top; }
   .table tbody tr { @apply hover:bg-slate-50/70; }
-  .table-wrap { @apply overflow-x-auto; }
+  .table-wrap { @apply relative overflow-x-auto; }
 
   .nav-section { @apply px-3 pb-1 pt-4 text-[11px] font-semibold uppercase tracking-wider text-slate-400; }
   .nav-link { @apply flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-slate-600 no-underline hover:bg-slate-100 hover:text-slate-900; }

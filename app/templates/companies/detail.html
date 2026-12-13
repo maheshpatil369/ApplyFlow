@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% from "macros.html" import icon, empty, help, meter %}
 {% block title %}{{ c.name }}{% endblock %}
-{% block crumbs %}<a href="/companies">Company Research</a> / {{ c.name }}{% endblock %}
+{% block crumbs %}<a href="/companies">Company Directory</a> / {{ c.name }}{% endblock %}
 {% block content %}
 {% set src = c.research_sources or {} %}
 <div class="page-head">
@@ -13,7 +13,8 @@
       {% if c.careers_url %} · <a href="{{ c.careers_url }}" target="_blank" rel="noopener noreferrer">Visit careers page {{ icon("external", "inline h-3.5 w-3.5") }}</a>{% endif %}</p>
   </div>
   <div class="flex flex-wrap gap-2">
-    <a href="/outreach?company_id={{ c.id }}" class="btn-primary">{{ icon("target", "h-4 w-4") }} New outreach</a>
+    <a href="/applications/new?company_id={{ c.id }}" class="btn-primary">{{ icon("plus", "h-4 w-4") }} Track application</a>
+    <a href="/outreach?company_id={{ c.id }}" class="btn-secondary">{{ icon("target", "h-4 w-4") }} New outreach</a>
     {% if c.domain %}
     <form method="post" action="/companies/{{ c.id }}/research" data-once><input type="hidden" name="csrf_token" value="{{ csrf }}"><input type="hidden" name="follow_board" value="1">
       <button class="btn-secondary" data-busy="Researching…">{{ icon("refresh", "h-4 w-4") }} {{ "Research again" if c.researched_at else "Research now" }}</button></form>
@@ -23,6 +24,39 @@
 
 <div class="grid gap-6 lg:grid-cols-3">
   <div class="space-y-6 lg:col-span-2">
+    {% set hr = contacts | selectattr("email") | rejectattr("do_not_contact") | list %}
+    <section class="card" aria-labelledby="qa">
+      <div class="card-header"><h2 id="qa">Quick actions</h2></div>
+      <div class="card-body flex flex-wrap gap-2">
+        {% if c.careers_url %}<a class="btn-secondary btn-sm" href="{{ c.careers_url }}" target="_blank" rel="noopener noreferrer">{{ icon("briefcase", "h-4 w-4") }} Careers page ↗</a>{% endif %}
+        {% if c.website_url or c.domain %}<a class="btn-secondary btn-sm" href="{{ c.website_url or 'https://' ~ c.domain }}" target="_blank" rel="noopener noreferrer">{{ icon("external", "h-4 w-4") }} Website ↗</a>{% endif %}
+        <a class="btn-secondary btn-sm" href="{{ c.linkedin_url or 'https://www.linkedin.com/search/results/companies/?keywords=' ~ (c.name | urlencode) }}" target="_blank" rel="noopener noreferrer">{{ icon("users", "h-4 w-4") }} {{ "LinkedIn page" if c.linkedin_url else "Search LinkedIn" }} ↗</a>
+        <a class="btn-secondary btn-sm" href="https://mail.google.com/mail/?view=cm&amp;fs=1{% if hr %}&amp;to={{ hr[0].email | urlencode }}{% endif %}&amp;su={{ ('Application – ' ~ c.name) | urlencode }}" target="_blank" rel="noopener noreferrer" title="Opens Gmail compose in a new tab. Nothing is sent or recorded until you send it yourself.">{{ icon("mail", "h-4 w-4") }} Gmail compose ↗</a>
+        <a class="btn-secondary btn-sm" href="/messages?kind=hr_email&amp;company={{ c.name | urlencode }}{% if hr %}&amp;contact_id={{ hr[0].id }}{% endif %}">Generate HR email</a>
+        <a class="btn-secondary btn-sm" href="/messages?kind=referral&amp;company={{ c.name | urlencode }}">Referral request</a>
+        <a class="btn-secondary btn-sm" href="/messages?kind=followup&amp;company={{ c.name | urlencode }}{% if hr %}&amp;contact_id={{ hr[0].id }}{% endif %}">Follow-up</a>
+        <a class="btn-secondary btn-sm" href="/reminders?company_id={{ c.id }}">{{ icon("clock", "h-4 w-4") }} Add reminder</a>
+        <button type="button" class="btn-ghost btn-sm" data-copy-target="#co-summary">Copy company info</button>
+      </div>
+      <pre id="co-summary" class="sr-only">{{ c.name }}{% if c.website_url or c.domain %}
+Website: {{ c.website_url or 'https://' ~ c.domain }}{% endif %}{% if c.careers_url %}
+Careers: {{ c.careers_url }}{% endif %}{% if c.city %}
+Locations: {{ c.city }}{% endif %}{% if c.industry %}
+Industry: {{ c.industry }}{% endif %}</pre>
+    </section>
+
+    {% if c.city or c.company_type or c.required_skills or c.roles_of_interest or c.extra %}
+    <section class="card" aria-labelledby="dir">
+      <div class="card-header"><h2 id="dir">Directory information</h2><span class="text-xs text-slate-500">from your imported spreadsheets{% if src.directory %} · <a href="{{ src.directory }}" target="_blank" rel="noopener noreferrer">source ↗</a>{% endif %}</span></div>
+      <div class="card-body"><dl class="kv">
+        {% for label, v in [("Locations", c.city), ("Country / region", c.country), ("Type", c.company_type), ("Founded", c.founded_year), ("Hiring status", c.hiring_status), ("Work mode", c.remote_policy), ("India eligibility", c.india_eligibility), ("Fit priority", c.fit_priority), ("Relevant roles", c.roles_of_interest), ("Required skills", c.required_skills), ("Freshers", c.fresher_info)] if v %}
+        <dt>{{ label }}</dt><dd class="whitespace-pre-wrap break-words">{{ v }}</dd>{% endfor %}
+        {% for k, v in (c.extra or {}).items() %}<dt>{{ k }}</dt><dd class="whitespace-pre-wrap break-words">{% if v is string and v.startswith('http') %}<a href="{{ v }}" target="_blank" rel="noopener noreferrer" class="break-all">{{ v }}</a>{% else %}{{ v }}{% endif %}</dd>{% endfor %}
+      </dl>
+      {% if c.import_refs %}<p class="mt-3 text-xs text-slate-400">Imported from: {{ c.import_refs | join(", ") }}</p>{% endif %}
+      </div>
+    </section>
+    {% endif %}
     <section class="card">
       <div class="card-header"><h2>Company overview</h2><span class="text-xs text-slate-500">from the company's own website only</span></div>
       <div class="card-body">
@@ -140,8 +174,8 @@
     <section class="card">
       <div class="card-header"><h2>Applications</h2></div>
       <ul class="divide-y divide-slate-200/70 text-sm">{% for a in apps[:12] %}
-        <li class="px-5 py-2.5"><a href="/applications/{{ a.id }}" class="font-medium">{{ a.job_title }}</a><div class="text-xs text-slate-500">{{ a.email_status }}{% if a.portal_applied_at %} · applied {{ a.portal_applied_at | localdate }}{% endif %}</div></li>
-      {% else %}<li class="px-5 py-3 text-slate-500">None yet.</li>{% endfor %}</ul>
+        <li class="px-5 py-2.5"><a href="/applications/{{ a.id }}" class="font-medium">{{ a.job_title }}</a> <span class="{{ a.stage | badge }}">{{ a.stage }}</span><div class="text-xs text-slate-500">{{ a.email_status }}{% if a.deadline %} · deadline {{ a.deadline }}{% endif %}{% if a.portal_applied_at %} · applied {{ a.portal_applied_at | localdate }}{% endif %}</div></li>
+      {% else %}<li class="px-5 py-3 text-slate-500">None yet. <a href="/applications/new?company_id={{ c.id }}">Track one</a></li>{% endfor %}</ul>
     </section>
 
     <details class="card">
@@ -155,6 +189,14 @@
           <div><label class="label" for="e-ident">Board id</label><input class="input" id="e-ident" name="ats_identifier" value="{{ c.ats_identifier }}" placeholder="acme"></div>
         </div>
         <p class="help">Know their Greenhouse/Lever/Ashby/SmartRecruiters board? Enter it, then research again to list its openings.</p>
+        <fieldset class="space-y-3 border-t border-slate-100 pt-3"><legend class="label">Directory information</legend>
+          <div><label class="label" for="e-web">Website URL</label><input class="input" id="e-web" name="website_url" value="{{ c.website_url }}" placeholder="https://"></div>
+          <div><label class="label" for="e-li">LinkedIn page</label><input class="input" id="e-li" name="linkedin_url" value="{{ c.linkedin_url }}" placeholder="https://www.linkedin.com/company/…"></div>
+          {% for attr, label in [("city","Cities / offices"),("country","Country / region"),("company_type","Company type"),("industry","Industry"),("company_size","Company size"),("fit_priority","Fit priority"),("fresher_info","Freshers"),("remote_policy","Work mode")] %}
+          <div><label class="label" for="e-{{ attr }}">{{ label }}</label><input class="input" id="e-{{ attr }}" name="{{ attr }}" value="{{ c[attr] or '' }}"></div>{% endfor %}
+          <div><label class="label" for="e-roles">Relevant roles</label><textarea class="textarea" id="e-roles" name="roles_of_interest" rows="2">{{ c.roles_of_interest }}</textarea></div>
+          <div><label class="label" for="e-skills">Required skills</label><textarea class="textarea" id="e-skills" name="required_skills" rows="2">{{ c.required_skills }}</textarea></div>
+        </fieldset>
         <div><label class="label" for="e-info">Additional information</label><textarea class="textarea" id="e-info" name="additional_info" rows="3">{{ c.additional_info }}</textarea></div>
         <div><label class="label" for="e-notes">Private notes</label><textarea class="textarea" id="e-notes" name="notes" rows="3">{{ c.notes }}</textarea></div>
         <button class="btn-primary w-full">Save details</button>

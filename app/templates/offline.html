@@ -1,0 +1,105 @@
+{% from "macros.html" import icon %}<!DOCTYPE html>
+<html lang="en" class="h-full">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="color-scheme" content="light dark">
+  <title>Offline copy · ApplyFlow</title>
+  <link rel="icon" href="/static/img/favicon.svg" type="image/svg+xml">
+  <script src="{{ static_url('js/theme-init.js') }}"></script>
+  <link rel="stylesheet" href="{{ static_url('css/app.css') }}">
+  <link rel="stylesheet" href="{{ static_url('css/toasts.css') }}">
+  <script src="{{ static_url('js/app.js') }}" defer></script>
+  <script src="{{ static_url('js/offline.js') }}" defer></script>
+  <script src="{{ static_url('js/offline-app.js') }}" defer></script>
+</head>
+<body class="h-full" {% if user %}data-signed-in hx-headers='{"X-CSRF-Token": "{{ csrf }}"}'{% endif %} data-offline-app>
+<header class="safe-top sticky top-0 z-20 flex min-h-14 flex-wrap items-center gap-2 border-b border-slate-200 bg-surface/90 px-4 py-2 backdrop-blur sm:px-6">
+  <a href="/" class="flex items-center gap-2 font-semibold text-slate-900 no-underline">{{ icon("briefcase", "h-5 w-5") }} ApplyFlow</a>
+  <span class="text-sm text-slate-500">Offline copy</span>
+  <span class="flex-1"></span>
+  <span data-sync-status hidden class="badge-slate" aria-live="polite"></span>
+  <button type="button" class="btn-secondary btn-sm" data-oa-sync>Sync now</button>
+  <a href="/" class="btn-primary btn-sm" data-oa-online-link>Open full app</a>
+</header>
+<main id="main" class="safe-bottom mx-auto max-w-6xl px-4 py-5 sm:px-6">
+  <div class="alert-info mb-4" data-oa-banner>{{ icon("alert", "h-5 w-5 shrink-0") }}<div>
+    <p><strong>This page works without internet.</strong> It shows the copy of your companies, applications and reminders saved on this device. You can search, add companies and applications, change statuses and notes, and add reminders — changes sync automatically when you're back online.</p>
+    <p class="mt-1 text-xs">Sending emails, Gmail, imports and job checks need a connection; nothing is marked as sent or submitted while offline.</p></div></div>
+  <noscript><div class="alert-error">The offline copy needs JavaScript.</div></noscript>
+
+  <section aria-labelledby="oa-stats-h" class="mb-5">
+    <h1 id="oa-stats-h" class="sr-only">Progress</h1>
+    <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6" data-oa-stats></div>
+    <p class="mt-2 text-xs text-slate-500" data-oa-updated></p>
+  </section>
+
+  <div data-oa-issues></div>
+
+  <nav class="mb-4 flex flex-wrap gap-1" role="tablist" aria-label="Offline sections">
+    <button type="button" role="tab" class="btn-secondary btn-sm" data-oa-tab="companies">Companies</button>
+    <button type="button" role="tab" class="btn-secondary btn-sm" data-oa-tab="applications">Applications</button>
+    <button type="button" role="tab" class="btn-secondary btn-sm" data-oa-tab="reminders">Reminders</button>
+    <button type="button" role="tab" class="btn-secondary btn-sm" data-oa-tab="add">Add</button>
+  </nav>
+
+  <section data-oa-panel="companies" hidden>
+    <div class="card card-body mb-3 grid gap-3 sm:grid-cols-3">
+      <div class="sm:col-span-2"><label class="label" for="oa-q">Search companies</label><input class="input" id="oa-q" type="search" placeholder="Name, city (Bangalore/Bengaluru), industry, type, skill" data-oa-q></div>
+      <label class="flex items-end gap-2 pb-2 text-sm"><input class="check" type="checkbox" data-oa-notapplied> Not applied yet</label>
+    </div>
+    <p class="mb-2 text-sm text-slate-500" data-oa-ccount></p>
+    <div class="grid gap-3 lg:grid-cols-2">
+      <ul class="card max-h-[70vh] divide-y divide-slate-200/70 overflow-auto" data-oa-clist></ul>
+      <div class="card card-body self-start" data-oa-cdetail><p class="text-sm text-slate-500">Choose a company to see its details.</p></div>
+    </div>
+  </section>
+
+  <section data-oa-panel="applications" hidden>
+    <div class="card card-body mb-3 grid gap-3 sm:grid-cols-3">
+      <div class="sm:col-span-2"><label class="label" for="oa-aq">Search applications</label><input class="input" id="oa-aq" type="search" data-oa-aq></div>
+      <div><label class="label" for="oa-as">Status</label><select class="select" id="oa-as" data-oa-astage><option value="">Any</option></select></div>
+    </div>
+    <ul class="space-y-3" data-oa-alist></ul>
+  </section>
+
+  <section data-oa-panel="reminders" hidden>
+    <ul class="card divide-y divide-slate-200/70" data-oa-rlist></ul>
+  </section>
+
+  <section data-oa-panel="add" hidden class="grid gap-6 lg:grid-cols-3">
+    <form class="card card-body space-y-3" data-oa-form="application">
+      <h2>Track an application</h2>
+      <div><label class="label" for="oa-ac">Company *</label><input class="input" id="oa-ac" name="company" required list="oa-company-list" autocomplete="off"></div>
+      <div><label class="label" for="oa-at">Job title *</label><input class="input" id="oa-at" name="job_title" required></div>
+      <div><label class="label" for="oa-ast">Status</label><select class="select" id="oa-ast" name="stage" data-oa-stage-select></select></div>
+      <div><label class="label" for="oa-au">Job link</label><input class="input" id="oa-au" name="job_url" type="url" placeholder="https://"></div>
+      <div><label class="label" for="oa-ad">Deadline</label><input class="input" id="oa-ad" name="deadline" type="date"></div>
+      <div><label class="label" for="oa-an">Notes</label><textarea class="textarea" id="oa-an" name="notes" rows="2"></textarea></div>
+      <button class="btn-primary w-full">Save</button>
+    </form>
+    <form class="card card-body space-y-3" data-oa-form="company">
+      <h2>Add a company</h2>
+      <div><label class="label" for="oa-cn">Name *</label><input class="input" id="oa-cn" name="name" required></div>
+      <div><label class="label" for="oa-cc">City</label><input class="input" id="oa-cc" name="city"></div>
+      <div><label class="label" for="oa-ci">Industry</label><input class="input" id="oa-ci" name="industry"></div>
+      <div><label class="label" for="oa-ct">Type</label><input class="input" id="oa-ct" name="company_type" placeholder="Startup, MNC, …"></div>
+      <div><label class="label" for="oa-cw">Website</label><input class="input" id="oa-cw" name="website_url" type="url" placeholder="https://"></div>
+      <div><label class="label" for="oa-ck">Careers page</label><input class="input" id="oa-ck" name="careers_url" type="url" placeholder="https://"></div>
+      <button class="btn-primary w-full">Save</button>
+    </form>
+    <form class="card card-body space-y-3" data-oa-form="reminder">
+      <h2>Add a reminder</h2>
+      <div><label class="label" for="oa-rt">What *</label><input class="input" id="oa-rt" name="title" required></div>
+      <div><label class="label" for="oa-rk">Type</label><select class="select" id="oa-rk" name="kind"><option value="application">Apply</option><option value="deadline">Deadline</option><option value="interview">Interview</option><option value="followup">Follow-up</option><option value="other">Other</option></select></div>
+      <div class="grid grid-cols-2 gap-2"><div><label class="label" for="oa-rd">Date *</label><input class="input" id="oa-rd" name="due_on" type="date" required></div><div><label class="label" for="oa-rh">Time</label><input class="input" id="oa-rh" name="due_time" type="time" value="09:00"></div></div>
+      <button class="btn-primary w-full">Save</button>
+    </form>
+    <datalist id="oa-company-list"></datalist>
+  </section>
+</main>
+<div class="toast-stack" role="region" aria-label="Notifications" aria-live="polite" data-toasts></div>
+</body>
+</html>

@@ -1,16 +1,20 @@
 {% extends "base.html" %}
-{% from "macros.html" import icon, empty, help %}
-{% block title %}Company Research{% endblock %}
-{% block crumbs %}Company Research{% endblock %}
+{% from "macros.html" import icon, empty, help, pager %}
+{% block title %}Company Directory{% endblock %}
+{% block crumbs %}Company Directory{% endblock %}
 {% block content %}
 {{ sg("companies") }}{{ sg("domains") }}
 <div class="page-head">
-  <div><h1>Company Research</h1>
-    <p class="page-sub">Enter a company website to read its official pages, find its careers page and published openings, and see how each role matches your profile. {{ help("careers") }}</p></div>
-  <a href="/outreach" class="btn-secondary">{{ icon("target", "h-4 w-4") }} HR outreach</a>
+  <div><h1>Company Directory</h1>
+    <p class="page-sub">{{ grand_total }} companies from your Excel imports, company research and job discovery. Search, filter, open their sites, and track applications. {{ help("careers") }}</p></div>
+  <div class="flex flex-wrap gap-2">
+    <a href="/companies/discover" class="btn-primary">{{ icon("sparkle", "h-4 w-4") }} Recommended for me</a>
+    <a href="/companies/import" class="btn-secondary">{{ icon("upload", "h-4 w-4") }} Import Excel</a>
+  </div>
 </div>
 
-<form method="post" action="/companies" class="card card-body mb-6 grid gap-4 md:grid-cols-[1fr_1fr_auto]" data-once>
+<details class="card mb-6"><summary class="card-header cursor-pointer"><h2>{{ icon("plus", "mr-1 inline h-5 w-5") }} Add or research a company</h2><span class="text-xs text-brand-700">Show</span></summary>
+<form method="post" action="/companies" class="card-body grid gap-4 md:grid-cols-[1fr_1fr_auto]" data-once>
   <input type="hidden" name="csrf_token" value="{{ csrf }}">
   <div><label class="label" for="c-domain">Company website or domain</label><input class="input" id="c-domain" name="domain" placeholder="abctech.com" autocomplete="off" inputmode="url" autocomplete="off" data-suggest="sg-domains"></div>
   <div><label class="label" for="c-name">Company name <span class="normal-case text-slate-400">(optional)</span></label><input class="input" id="c-name" name="name" placeholder="ABC Technologies" autocomplete="off" autocomplete="off" data-suggest="sg-companies"></div>
@@ -19,34 +23,77 @@
     <label class="flex items-center gap-2"><input class="check" type="checkbox" name="research_now" value="1" checked> Read the official website now</label>
     <label class="flex items-center gap-2"><input class="check" type="checkbox" name="follow_board" value="1" checked> Follow its job board in daily Job Discovery</label>
   </div>
+  <p class="help md:col-span-3">No website? Enter just the name and untick “Read the official website now” to add it to the directory manually.</p>
+</form></details>
+
+{% set fq = params %}
+<form method="get" class="card card-body mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4" role="search" aria-label="Filter companies">
+  <div><label class="label" for="q">Company</label><input class="input" id="q" name="q" value="{{ f.q }}" placeholder="Name, domain or product" autocomplete="off" data-suggest="sg-companies"></div>
+  <div><label class="label" for="city">City</label><input class="input" id="city" name="city" value="{{ f.city }}" placeholder="e.g. Bangalore" list="dl-cities"><datalist id="dl-cities">{% for c, n in facets.cities %}<option value="{{ c }}">{{ c }} ({{ n }})</option>{% endfor %}</datalist></div>
+  <div><label class="label" for="industry">Industry</label><input class="input" id="industry" name="industry" value="{{ f.industry }}" list="dl-ind"><datalist id="dl-ind">{% for c, n in facets.industries %}<option value="{{ c }}">{% endfor %}</datalist></div>
+  <div><label class="label" for="type">Company type</label><select class="select" id="type" name="type"><option value="">Any</option><option value="startup" {% if f.company_type == 'startup' %}selected{% endif %}>Startups (any)</option>{% for c, n in facets.types %}<option value="{{ c }}" {% if f.company_type == c %}selected{% endif %}>{{ c }} ({{ n }})</option>{% endfor %}</select></div>
+  <div><label class="label" for="skill">Skill</label><input class="input" id="skill" name="skill" value="{{ f.skill }}" placeholder="e.g. React"></div>
+  <div><label class="label" for="role">Job role</label><input class="input" id="role" name="role" value="{{ f.role }}" placeholder="e.g. backend"></div>
+  <div><label class="label" for="status">Status</label><select class="select" id="status" name="status"><option value="">Any</option>{% for s in statuses %}<option {% if f.status == s %}selected{% endif %}>{{ s }}</option>{% endfor %}</select></div>
+  <fieldset class="flex flex-col justify-end gap-1 text-sm"><legend class="sr-only">Options</legend>
+    <label class="flex items-center gap-2"><input class="check" type="checkbox" name="not_applied" value="1" {% if f.not_applied %}checked{% endif %}> Not applied yet</label>
+    <label class="flex items-center gap-2"><input class="check" type="checkbox" name="has_contacts" value="1" {% if f.has_contacts %}checked{% endif %}> Has HR contacts</label>
+    <label class="flex items-center gap-2"><input class="check" type="checkbox" name="has_openings" value="1" {% if f.has_openings %}checked{% endif %}> Has saved openings</label></fieldset>
+  <div class="flex flex-wrap items-center gap-2 sm:col-span-2 lg:col-span-4"><button class="btn-primary">{{ icon("search", "h-4 w-4") }} Search</button>{% if f.active() %}<a href="/companies" class="btn-ghost">Reset</a>{% endif %}
+    <span class="flex-1 text-sm text-slate-500">{{ total }} compan{{ 'y' if total == 1 else 'ies' }}</span>
+    <span class="flex gap-1" role="group" aria-label="View"><a href="/companies?{{ fq | urlencode }}&view=grid" class="{{ 'btn-primary' if view == 'grid' else 'btn-secondary' }} btn-sm" {% if view == 'grid' %}aria-current="true"{% endif %}>Grid</a><a href="/companies?{{ fq | urlencode }}&view=table" class="{{ 'btn-primary' if view == 'table' else 'btn-secondary' }} btn-sm" {% if view == 'table' %}aria-current="true"{% endif %}>Table</a></span></div>
 </form>
 
-<form method="get" class="mb-4 flex flex-wrap items-end gap-3">
-  <div><label class="label" for="q">Search</label><input class="input" id="q" name="q" value="{{ q }}" placeholder="Name or domain" autocomplete="off" data-suggest="sg-companies"></div>
-  <div><label class="label" for="status">Status</label><select class="select" id="status" name="status"><option value="">Any</option>{% for s in statuses %}<option {% if status == s %}selected{% endif %}>{{ s }}</option>{% endfor %}</select></div>
-  <button class="btn-secondary">Filter</button>{% if q or status %}<a href="/companies" class="text-sm">Reset</a>{% endif %}
-</form>
+{% macro links(c) -%}
+<span class="flex flex-wrap gap-1">
+  {% if c.careers_url %}<a href="{{ c.careers_url }}" target="_blank" rel="noopener noreferrer" class="btn-ghost btn-sm" title="Careers page (new tab)">{{ icon("briefcase", "h-4 w-4") }}<span class="sr-only">Careers page for {{ c.name }}</span></a>{% endif %}
+  {% if c.website_url or c.domain %}<a href="{{ c.website_url or 'https://' ~ c.domain }}" target="_blank" rel="noopener noreferrer" class="btn-ghost btn-sm" title="Website (new tab)">{{ icon("external", "h-4 w-4") }}<span class="sr-only">Website of {{ c.name }}</span></a>{% endif %}
+  <a href="{{ c.linkedin_url or 'https://www.linkedin.com/search/results/companies/?keywords=' ~ (c.name | urlencode) }}" target="_blank" rel="noopener noreferrer" class="btn-ghost btn-sm" title="{{ 'LinkedIn page' if c.linkedin_url else 'Search LinkedIn' }} (new tab)">{{ icon("users", "h-4 w-4") }}<span class="sr-only">LinkedIn for {{ c.name }}</span></a>
+  <a href="/applications/new?company_id={{ c.id }}" class="btn-ghost btn-sm" title="Track an application">{{ icon("plus", "h-4 w-4") }}<span class="sr-only">New application at {{ c.name }}</span></a>
+</span>
+{%- endmacro %}
 
 {% if companies %}
+{% if view == "grid" %}
+<div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+  {% for c in companies %}{% set st = stats[c.id] %}
+  <article class="card card-body flex flex-col gap-2">
+    <div class="flex items-start justify-between gap-2">
+      <div class="min-w-0"><a href="/companies/{{ c.id }}" class="block truncate font-semibold text-slate-900">{{ c.name }}</a>
+        <p class="truncate text-xs text-slate-500">{{ c.industry or "Industry not listed" }}</p></div>
+      <span class="flex shrink-0 flex-col items-end gap-1">{% if c.id in applied_ids %}<span class="badge-green">Applied</span>{% endif %}{% if c.company_type %}<span class="badge-slate max-w-[9rem] truncate">{{ c.company_type }}</span>{% endif %}</span>
+    </div>
+    {% if c.city %}<p class="line-clamp-2 text-xs text-slate-600">{{ icon("building", "mr-0.5 inline h-3.5 w-3.5") }}{{ c.city }}</p>{% endif %}
+    {% if c.required_skills %}<p class="line-clamp-1 text-xs text-slate-500">Skills: {{ c.required_skills }}</p>{% endif %}
+    <div class="mt-auto flex items-center justify-between gap-2 border-t border-slate-100 pt-2 text-xs text-slate-500">
+      <span>{{ st.jobs }} opening{{ '' if st.jobs == 1 else 's' }} · {{ st.contacts }} contact{{ '' if st.contacts == 1 else 's' }}</span>{{ links(c) }}</div>
+  </article>
+  {% endfor %}
+</div>
+{% else %}
 <div class="card table-wrap">
   <table class="table">
-    <thead><tr><th>Company</th><th>Status</th><th class="hidden md:table-cell">Openings</th><th class="hidden md:table-cell">HR contacts</th><th class="hidden lg:table-cell">Emails sent</th><th class="hidden lg:table-cell">Replies</th><th class="hidden sm:table-cell">Researched</th></tr></thead>
+    <thead><tr><th>Company</th><th class="hidden md:table-cell">City</th><th class="hidden lg:table-cell">Type</th><th>Status</th><th class="hidden sm:table-cell">Openings</th><th class="hidden sm:table-cell">Contacts</th><th class="text-right">Links</th></tr></thead>
     <tbody class="divide-y divide-slate-200/70">
     {% for c in companies %}{% set st = stats[c.id] %}
       <tr>
-        <td><a href="/companies/{{ c.id }}" class="font-medium text-slate-900">{{ c.name }}</a><div class="text-xs text-slate-500">{{ c.domain or "No website yet" }}{% if c.industry %} · {{ c.industry }}{% endif %}</div></td>
+        <td><a href="/companies/{{ c.id }}" class="font-medium text-slate-900">{{ c.name }}</a>{% if c.id in applied_ids %} <span class="badge-green">Applied</span>{% endif %}<div class="text-xs text-slate-500">{{ c.industry or c.domain or "" }}</div></td>
+        <td class="hidden max-w-[14rem] truncate text-xs md:table-cell" title="{{ c.city }}">{{ c.city or "—" }}</td>
+        <td class="hidden text-xs lg:table-cell">{{ c.company_type or "—" }}</td>
         <td><span class="{{ c.status | badge }}">{{ c.status }}</span></td>
-        <td class="hidden md:table-cell">{{ st.jobs }}</td>
-        <td class="hidden md:table-cell">{{ st.contacts }}</td>
-        <td class="hidden lg:table-cell">{{ st.sent }}</td>
-        <td class="hidden lg:table-cell">{{ st.replies }}</td>
-        <td class="hidden text-xs text-slate-500 sm:table-cell">{% if c.researched_at %}<span class="{{ c.research_status | badge }}">{{ c.research_status.replace('_', ' ') }}</span><br>{{ c.researched_at | ago }}{% else %}—{% endif %}</td>
+        <td class="hidden sm:table-cell">{{ st.jobs }}</td>
+        <td class="hidden sm:table-cell">{{ st.contacts }}</td>
+        <td class="text-right">{{ links(c) }}</td>
       </tr>
     {% endfor %}
     </tbody>
   </table>
 </div>
+{% endif %}
+<div class="mt-4">{{ pager(page, pages, params, "/companies") }}</div>
+{% elif f.active() %}
+{{ empty("No company matches", "Try fewer filters, or another spelling of the city (Bangalore and Bengaluru both work).", "/companies", "Reset filters", "building") }}
 {% else %}
-{{ empty("No companies yet", "Research a company by its website above, or start an HR outreach — ApplyFlow creates the company profile for you.", "/outreach", "Start HR outreach", "building") }}
+{{ empty("No companies yet", "Import your Excel company database, research a company by its website, or add one by name.", "/companies/import", "Import Excel", "building") }}
 {% endif %}
 {% endblock %}

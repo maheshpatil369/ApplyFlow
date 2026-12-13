@@ -55,6 +55,9 @@ def test_installable_app_manifest_and_service_worker(client) -> None:  # type: i
     for icon in data["icons"]:
         assert client.get(icon["src"]).status_code == 200
     sw = client.get("/sw.js")
-    assert sw.status_code == 200 and "javascript" in sw.headers["content-type"] and "caches" not in sw.text  # nothing cached
+    assert sw.status_code == 200 and "javascript" in sw.headers["content-type"]
+    # Offline shell: only /offline and versioned static files are cached; pages (private data) are never stored.
+    assert '"/offline"' in sw.text and "/static/js/offline.js?v=" in sw.text and "__ASSETS__" not in sw.text
+    assert "c.put(req" in sw.text and sw.text.index("c.put(req") > sw.text.index('indexOf("/static/")')
     page = client.get("/login").text
     assert 'rel="manifest"' in page and "viewport-fit=cover" in page and "apple-touch-icon" in page

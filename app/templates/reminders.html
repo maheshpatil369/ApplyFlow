@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% from "macros.html" import icon, empty %}
+{% block title %}Reminders{% endblock %}
+{% block crumbs %}Reminders{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Reminders</h1>
+    <p class="page-sub">Your own reminders together with application deadlines, scheduled interviews and follow-ups. Edit an interview or deadline where it lives and it updates here.</p></div>
+  <div class="flex gap-2"><a href="/reminders?show={{ 'upcoming' if show == 'all' else 'all' }}" class="btn-secondary">{{ "Next 60 days" if show == "all" else "Show the next year" }}</a></div>
+</div>
+<div class="grid gap-6 lg:grid-cols-3">
+  <section class="card lg:col-span-2" aria-labelledby="ag">
+    <div class="card-header"><h2 id="ag">Agenda</h2><span class="text-xs text-slate-500">{{ items | length }} item{{ '' if items | length == 1 else 's' }}</span></div>
+    {% if items %}
+    <ul class="divide-y divide-slate-200/70">
+    {% for it in items %}
+      <li class="flex flex-wrap items-center gap-3 px-4 py-3 sm:px-5">
+        <div class="w-24 shrink-0 text-sm {% if it.overdue %}font-semibold text-red-600{% elif it.day == today %}font-semibold text-brand-700{% else %}text-slate-600{% endif %}">
+          {{ "Today" if it.day == today else it.day.strftime("%a %d %b") }}{% if it.overdue %}<span class="block text-xs font-normal">overdue</span>{% endif %}{% if it.at %}<span class="block text-xs font-normal text-slate-400">{{ it.at | localdt }}</span>{% endif %}</div>
+        <span class="badge-{{ {'interview':'violet','deadline':'red','followup':'amber','application':'blue'}.get(it.kind, 'slate') }} shrink-0">{{ it.kind }}</span>
+        <a href="{{ it.href }}" class="min-w-0 flex-1 break-words text-sm font-medium text-slate-900">{{ it.title }}</a>
+        {% if it.reminder %}<span class="flex gap-1">
+          <form method="post" action="/reminders/{{ it.reminder.id }}/done"><input type="hidden" name="csrf_token" value="{{ csrf }}"><button class="btn-secondary btn-sm">{{ icon("check", "h-4 w-4") }} Done</button></form>
+          <form method="post" action="/reminders/{{ it.reminder.id }}/delete" data-confirm="Delete this reminder?"><input type="hidden" name="csrf_token" value="{{ csrf }}"><button class="btn-ghost btn-sm" aria-label="Delete reminder">✕</button></form></span>{% endif %}
+      </li>
+    {% endfor %}
+    </ul>
+    {% else %}<div class="p-5">{{ empty("Nothing scheduled", "Add a reminder, set a deadline on an application, or schedule an interview.", None, None, "clock") }}</div>{% endif %}
+  </section>
+  <aside class="space-y-6">
+    <section class="card" aria-labelledby="nr">
+      <div class="card-header"><h2 id="nr">New reminder</h2></div>
+      <form method="post" action="/reminders" class="card-body space-y-3">
+        <input type="hidden" name="csrf_token" value="{{ csrf }}">
+        {% if app %}<input type="hidden" name="application_id" value="{{ app.id }}"><input type="hidden" name="back" value="/applications/{{ app.id }}"><p class="text-sm">For <a href="/applications/{{ app.id }}">{{ app.job_title }} at {{ app.company }}</a></p>
+        {% elif company %}<input type="hidden" name="company_id" value="{{ company.id }}"><input type="hidden" name="back" value="/companies/{{ company.id }}"><p class="text-sm">For <a href="/companies/{{ company.id }}">{{ company.name }}</a></p>{% endif %}
+        <div><label class="label" for="r-title">What *</label><input class="input" id="r-title" name="title" required maxlength="300" value="{% if app %}{{ app.job_title }} – {{ app.company }}{% elif company %}{{ company.name }}{% endif %}"></div>
+        <div><label class="label" for="r-kind">Type</label><select class="select" id="r-kind" name="kind">{% for k in kinds %}<option value="{{ k }}" {% if (app and k == 'followup') or (not app and k == 'application') %}selected{% endif %}>{{ {'application':'Apply','deadline':'Deadline','interview':'Interview','followup':'Follow-up','other':'Other'}[k] }}</option>{% endfor %}</select></div>
+        <div class="grid grid-cols-2 gap-2"><div><label class="label" for="r-day">Date *</label><input class="input" type="date" id="r-day" name="due_on" required value="{{ today }}"></div>
+          <div><label class="label" for="r-time">Time</label><input class="input" type="time" id="r-time" name="due_time" value="09:00"></div></div>
+        <div><label class="label" for="r-notes">Notes</label><textarea class="textarea" id="r-notes" name="notes" rows="2"></textarea></div>
+        <button class="btn-primary w-full">Add reminder</button>
+      </form>
+    </section>
+    {% if done %}
+    <section class="card"><div class="card-header"><h2>Recently done</h2></div>
+      <ul class="divide-y divide-slate-200/70 text-sm">{% for r in done %}<li class="flex items-center justify-between gap-2 px-5 py-2"><span class="min-w-0 truncate text-slate-500 line-through">{{ r.title }}</span>
+        <form method="post" action="/reminders/{{ r.id }}/reopen"><input type="hidden" name="csrf_token" value="{{ csrf }}"><button class="btn-ghost btn-sm">Undo</button></form></li>{% endfor %}</ul></section>
+    {% endif %}
+  </aside>
+</div>
+{% endblock %}

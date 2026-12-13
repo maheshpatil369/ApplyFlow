@@ -8,7 +8,7 @@
   <form method="get" class="flex gap-2" role="search"><label class="sr-only" for="bq">Search</label><input class="input" id="bq" name="q" value="{{ q }}" placeholder="Company or title"><button class="btn-secondary">Filter</button></form>
 </div>
 {% set view = "board" %}{% include "applications/_nav.html" %}
-<div class="flex gap-4 overflow-x-auto pb-4" tabindex="0" aria-label="Stages (scroll sideways)">
+<div class="relative flex gap-4 overflow-x-auto pb-4" tabindex="0" aria-label="Stages (scroll sideways)">
   {% for st in stages %}
   <section class="w-72 shrink-0 rounded-xl border border-slate-200 bg-slate-50" aria-labelledby="col-{{ loop.index }}">
     <h2 id="col-{{ loop.index }}" class="flex items-center justify-between px-3 py-2 text-sm"><span class="{{ st | badge }}">{{ st }}</span><span class="text-xs text-slate-500">{{ columns[st] | length }}</span></h2>

@@ -104,6 +104,9 @@ def render(request: Request, db: Session | None, name: str, ctx: dict[str, Any] 
     if db is not None and context["user"] is not None:
         context["profile"] = get_profile(db)
         context["gmail_state"] = get_gmail_state(db)
+        from app.routers.sync import data_version
+
+        context["sync_version"] = data_version(db)
         context["sg"] = lambda key, dom_id=None: suggestions.datalist_html(
             db, key, dom_id
         )  # {{ sg("positions") }} -> hidden suggestion list

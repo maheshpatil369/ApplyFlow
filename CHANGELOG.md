@@ -2,6 +2,34 @@
 
 ## Unreleased
 
+### Added — Company directory from Excel, tracker, reminders, offline mode
+- **Excel company import** (Companies → Import Excel, or `python -m app.cli import-companies FILE…`): reads every sheet,
+  recognises company, HR-contact, vacancy and application-tracker sheets by their headers, previews statistics and
+  per-row errors before saving, and merges re-imports (fills blanks only unless "replace" is ticked). Placeholder text
+  such as "Not in source" is never stored as data. Imported contacts are marked as unverified.
+- **Company Directory**: grid/table views, filters (city with Bangalore/Bengaluru aliases, industry, type, startups,
+  skill, role, not applied yet, has contacts/openings), quick links, directory fields on each company page.
+- **Recommended companies**: companies you haven't applied to, ranked with every point explained.
+- **Company picker** on new applications (searches name, city, industry, type) with job link, description, deadline,
+  resume and status; duplicate applications (same company + title) open the existing record instead.
+- Statuses **To Apply** and **On Hold**; **Timeline** view with company-wise history; calendar shows deadlines and reminders.
+- **Reminders** page: your own reminders plus deadlines, interviews and follow-ups in one agenda.
+- Dashboard **Career progress**: pipeline counts, companies applied to, monthly chart, upcoming items, companies by city.
+- Quick actions on companies and applications: careers/job links, Gmail compose (opens Gmail; nothing is recorded as
+  sent), HR email / referral / follow-up generators, reminders, copy company info.
+- **Offline mode**: the service worker caches the app shell; `/offline` lets you search companies, view details, add
+  companies, applications and reminders, and change statuses and notes from a copy kept in IndexedDB. Changes sync
+  automatically (idempotent ops, duplicate merging, conflicts reported with the server value kept). Sending email,
+  imports and other server actions are blocked offline. Header shows Online / Offline / Syncing.
+- **Navigation stability**: unsaved form text survives Back/Forward and failed saves; repeated submits are ignored
+  while the first is running; pages restored from the back/forward cache reload with current data; background
+  request errors show a message.
+- Migration `0006`.
+
+### Fixed
+- Excel dry-run previews on SQLite could keep rows (pysqlite savepoint behaviour); the importer now opens the
+  transaction explicitly.
+
 ### Added — Job Alert merged into ApplyFlow
 - **New job sources** ported from Job Alert: Workday (NVIDIA, Salesforce, Adobe, Intel, Walmart…), Oracle Recruiting
   (JPMorgan Chase, Oracle, Texas Instruments…), amazon.jobs and Google Careers — robots.txt enforced, Workday ≥ 4 s apart.

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import statistics
 from collections import Counter, defaultdict
-from datetime import timedelta
+from datetime import date, timedelta
 from typing import Any
 
 from sqlalchemy import func, select
@@ -203,3 +203,54 @@ def or_contacts_used() -> Any:
     from app.models import Contact
 
     return (Contact.company_id.is_not(None)) | (Contact.id.in_(select(EmailDraft.contact_id)))
+
+
+PENDING_STAGES = ("Interested", "Saved", "To Apply", "Preparing Application", "On Hold")
+
+
+def tracker(db: Session, months: int = 6) -> dict[str, Any]:
+    """Career progress: pipeline counts, company coverage, city distribution and a monthly chart. All from stored rows."""
+    from app.models import Company, Contact
+    from app.services.charts import grouped_bars
+    from app.services.directory import SUBMITTED_STAGES, applied_company_ids, city_distribution
+    from app.services.reminders import agenda
+
+    stages = Counter(dict(db.execute(select(Application.stage, func.count(Application.id)).group_by(Application.stage)).all()))
+    companies = int(db.scalar(select(func.count(Company.id))) or 0)
+    applied_to = len(applied_company_ids(db))
+    with_contacts = int(db.scalar(select(func.count(func.distinct(Contact.company_id))).where(Contact.company_id.is_not(None))) or 0)
+
+    today = local_today()
+    first = date(today.year, today.month, 1)
+    month_keys = []
+    for _ in range(months):
+        month_keys.append(first)
+        first = (first - timedelta(days=1)).replace(day=1)
+    month_keys.reverse()
+    idx = {(m.year, m.month): i for i, m in enumerate(month_keys)}
+    created, submitted = [0] * months, [0] * months
+    for d in db.scalars(select(Application.created_at)):
+        ld = local_date_of(d)
+        if (ld.year, ld.month) in idx:
+            created[idx[(ld.year, ld.month)]] += 1
+    for day in db.scalars(select(Application.portal_applied_at).where(Application.portal_applied_at.is_not(None))):
+        if day is not None and (day.year, day.month) in idx:
+            submitted[idx[(day.year, day.month)]] += 1
+    labels = [m.strftime("%b %Y") for m in month_keys]
+    return {
+        "total_apps": sum(stages.values()),
+        "pending": sum(stages.get(s, 0) for s in PENDING_STAGES),
+        "submitted": sum(stages.get(s, 0) for s in SUBMITTED_STAGES),
+        "interviews": stages.get("Interview", 0) + stages.get("Assessment", 0),
+        "offers": stages.get("Offer", 0) + stages.get("Selected", 0),
+        "rejected": stages.get("Rejected", 0),
+        "withdrawn": stages.get("Withdrawn", 0),
+        "stages": stages,
+        "companies": companies,
+        "applied_to": applied_to,
+        "not_applied": max(0, companies - applied_to),
+        "with_contacts": with_contacts,
+        "cities": city_distribution(db, 8),
+        "upcoming": agenda(db, days_ahead=14, limit=8),
+        "month_chart": grouped_bars(labels, [("Tracked", "fill-chart-1", created), ("Submitted", "fill-chart-2", submitted)]),
+    }

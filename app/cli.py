@@ -258,6 +258,48 @@ def cmd_seed_demo(_: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_import_companies(args: argparse.Namespace) -> int:
+    from app.db import SessionLocal
+    from app.models import ImportBatch
+    from app.services.company_import import import_workbook
+
+    total = {"created": 0, "updated": 0, "unchanged": 0, "skipped": 0}
+    for name in args.files:
+        path = Path(name)
+        if path.suffix.lower() != ".xlsx" or not path.is_file():
+            print(f"{name}: not an .xlsx file, skipped", file=sys.stderr)
+            continue
+        with SessionLocal() as db:
+            result = import_workbook(db, path.read_bytes(), path.name, dry_run=args.dry_run, overwrite=args.overwrite)
+            if not args.dry_run:
+                t = result.as_dict()["totals"]
+                db.add(
+                    ImportBatch(
+                        kind="companies",
+                        filename=path.name[:300],
+                        status="committed",
+                        total_rows=t["rows"],
+                        imported=t["created"] + t["updated"],
+                        duplicates=t["unchanged"],
+                        invalid=t["skipped"],
+                        summary=result.as_dict(),
+                    )
+                )
+                db.commit()
+        print(f"{path.name}{' (dry run, nothing saved)' if args.dry_run else ''}:")
+        for s in result.sheets:
+            if s.kind == "skipped":
+                print(f"  {s.sheet}: skipped ({s.reason})")
+                continue
+            print(f"  {s.sheet} [{s.kind}]: rows={s.rows} new={s.created} updated={s.updated} unchanged={s.unchanged} skipped={s.skipped}")
+            for e in s.errors[:5]:
+                print(f"    ! {e}")
+        for k in total:
+            total[k] += result.total(k)
+    print("Total: " + " ".join(f"{k}={v}" for k, v in total.items()))
+    return 0
+
+
 def cmd_scheduler(_: argparse.Namespace) -> int:
     import signal
     import threading
@@ -370,6 +412,11 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("file")
     p.add_argument("--yes", action="store_true")
     p.set_defaults(fn=cmd_restore)
+    p = sub.add_parser("import-companies", help="Import companies, HR contacts and openings from Excel (.xlsx) files")
+    p.add_argument("files", nargs="+")
+    p.add_argument("--dry-run", action="store_true", help="Show what would change without saving")
+    p.add_argument("--overwrite", action="store_true", help="Replace existing values instead of only filling blanks")
+    p.set_defaults(fn=cmd_import_companies)
     sub.add_parser("seed-demo", help="Insert clearly marked demo data (demo mode only)").set_defaults(fn=cmd_seed_demo)
     sub.add_parser("scheduler", help="Run the background scheduler as a standalone process").set_defaults(fn=cmd_scheduler)
     sub.add_parser("check-config", help="Validate configuration").set_defaults(fn=cmd_check_config)

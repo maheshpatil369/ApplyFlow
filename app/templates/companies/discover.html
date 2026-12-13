@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% from "macros.html" import icon, empty %}
+{% block title %}Recommended companies{% endblock %}
+{% block crumbs %}<a href="/companies">Company Directory</a> / Recommended{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Companies you haven't applied to</h1>
+    <p class="page-sub">Ranked from your profile (skills, preferred cities, target roles) against the information stored for each company. Every point is explained; companies with missing information simply score lower — nothing is guessed.</p></div>
+  <a href="/settings" class="btn-secondary">Edit profile</a>
+</div>
+<form method="get" class="card card-body mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5" role="search">
+  <div><label class="label" for="city">City</label><input class="input" id="city" name="city" value="{{ f.city }}" list="dl-c"><datalist id="dl-c">{% for c, n in facets.cities %}<option value="{{ c }}">{% endfor %}</datalist></div>
+  <div><label class="label" for="industry">Industry</label><input class="input" id="industry" name="industry" value="{{ f.industry }}" list="dl-i"><datalist id="dl-i">{% for c, n in facets.industries %}<option value="{{ c }}">{% endfor %}</datalist></div>
+  <div><label class="label" for="type">Type</label><select class="select" id="type" name="type"><option value="">Any</option><option value="startup" {% if f.company_type == 'startup' %}selected{% endif %}>Startups</option>{% for c, n in facets.types %}<option value="{{ c }}" {% if f.company_type == c %}selected{% endif %}>{{ c }}</option>{% endfor %}</select></div>
+  <div><label class="label" for="skill">Skill</label><input class="input" id="skill" name="skill" value="{{ f.skill }}"></div>
+  <div><label class="label" for="role">Job role</label><input class="input" id="role" name="role" value="{{ f.role }}"></div>
+  <div class="flex gap-2 sm:col-span-2 lg:col-span-5"><button class="btn-primary">{{ icon("search", "h-4 w-4") }} Update</button>{% if f.active() %}<a class="btn-ghost" href="/companies/discover">Reset</a>{% endif %}</div>
+</form>
+{% if recs %}
+<ol class="grid gap-3 md:grid-cols-2">
+{% for r in recs %}{% set c = r.company %}
+  <li class="card card-body flex flex-col gap-2">
+    <div class="flex items-start justify-between gap-2">
+      <div class="min-w-0"><a href="/companies/{{ c.id }}" class="font-semibold">{{ c.name }}</a><p class="truncate text-xs text-slate-500">{{ c.industry or "" }}{% if c.city %} · {{ c.city }}{% endif %}</p></div>
+      <span class="badge-blue shrink-0" title="Recommendation points">{{ r.score }} pts</span></div>
+    <ul class="space-y-0.5 text-xs text-slate-600">{% for why in r.reasons %}<li>{{ why }}</li>{% else %}<li>No profile match found in the stored data.</li>{% endfor %}</ul>
+    <div class="mt-auto flex flex-wrap gap-2 pt-1">
+      {% if c.careers_url %}<a class="btn-secondary btn-sm" href="{{ c.careers_url }}" target="_blank" rel="noopener noreferrer">{{ icon("external", "h-4 w-4") }} Careers</a>{% endif %}
+      <a class="btn-secondary btn-sm" href="/referrals?company={{ c.name | urlencode }}">{{ icon("users", "h-4 w-4") }} Find people</a>
+      <a class="btn-primary btn-sm" href="/applications/new?company_id={{ c.id }}">{{ icon("plus", "h-4 w-4") }} Track application</a>
+    </div>
+  </li>
+{% endfor %}
+</ol>
+{% else %}
+{{ empty("No recommendations", "Either you've applied everywhere that matches, or no company matches these filters. Import more companies or relax the filters.", "/companies/import", "Import Excel", "building") }}
+{% endif %}
+{% endblock %}
