@@ -160,6 +160,26 @@ class PoliteHttp:
             raise FetchError(f"Timed out after {self.timeout:g}s: {url}") from exc
         except httpx.HTTPError as exc:
             raise FetchError(f"Network error ({exc.__class__.__name__}): {url}") from exc
+        return self._check(resp, url, host)
+
+    def post_json(self, url: str, payload: dict[str, Any], *, check_robots: bool) -> httpx.Response:
+        """POST a JSON body (search APIs such as Workday's that only accept POST). Same limits as ``get``."""
+        if check_robots:
+            allowed, note = self.robots_status(url)
+            if not allowed:
+                raise RobotsDisallowed(f"{note}: {url}")
+        host = urlsplit(url).netloc
+        self._throttle(host)
+        try:
+            resp = self.client.post(url, json=payload, headers={"Accept": "application/json", "Content-Type": "application/json"})
+        except httpx.TimeoutException as exc:
+            raise FetchError(f"Timed out after {self.timeout:g}s: {url}") from exc
+        except httpx.HTTPError as exc:
+            raise FetchError(f"Network error ({exc.__class__.__name__}): {url}") from exc
+        return self._check(resp, url, host)
+
+    @staticmethod
+    def _check(resp: httpx.Response, url: str, host: str) -> httpx.Response:
         if resp.status_code == 429:
             retry = resp.headers.get("Retry-After", "")
             seconds = int(retry) if retry.isdigit() else 3600
@@ -227,8 +247,9 @@ def all_adapters() -> list[SourceAdapter]:
 
 
 def _ensure_loaded() -> None:
-    if not REGISTRY:
-        from app.sources import adapters  # noqa: F401  (registers adapters)
+    # Always import (a no-op after the first time): importing a single adapter module elsewhere would otherwise
+    # leave REGISTRY non-empty but incomplete.
+    from app.sources import adapters  # noqa: F401  (registers adapters)
 
 
 def parse_iso(value: Any) -> datetime | None:

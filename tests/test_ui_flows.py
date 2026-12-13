@@ -34,6 +34,17 @@ PAGES = [
     "/analytics",
     "/sources",
     "/sources/new?type=greenhouse",
+    "/sources/new?type=workday",
+    "/sources/new?type=oracle",
+    "/sources/directory",
+    "/sources/directory?q=nvidia",
+    "/referrals",
+    "/referrals?company=Google&role=software+engineer",
+    "/messages",
+    "/messages?kind=connection&style=short&company=Stripe&job_title=SDE",
+    "/applications/board",
+    "/applications/calendar",
+    "/interviews",
     "/sources/new?type=careers_page",
     "/settings",
 ]
@@ -50,11 +61,14 @@ def test_pages_render(auth_client, path: str) -> None:  # type: ignore[no-untype
 
 def test_navigation_has_all_sections(auth_client) -> None:  # type: ignore[no-untyped-def]
     html = auth_client.get("/").text
-    # the 12 requested sections, plus the pre-existing pages kept under "More"
+    # every section of the integrated platform (Job Alert + ApplyFlow)
     for label, href in [
         ("Dashboard", "/"),
-        ("Job Discovery", "/jobs"),
-        ("Company Research", "/companies"),
+        ("Find Jobs", "/jobs"),
+        ("Companies", "/companies"),
+        ("Referral Finder", "/referrals"),
+        ("Message Studio", "/messages"),
+        ("Interview Prep", "/interviews"),
         ("HR Outreach", "/outreach"),
         ("Email Studio", "/studio"),
         ("Campaign Automation", "/campaigns"),
@@ -62,9 +76,9 @@ def test_navigation_has_all_sections(auth_client) -> None:  # type: ignore[no-un
         ("Follow-ups", "/followups"),
         ("Applications", "/applications"),
         ("Resumes", "/resumes"),
-        ("Sources", "/sources"),
+        ("Job Alerts &amp; Sources", "/sources"),
         ("Settings &amp; Security", "/settings"),
-        ("Contacts &amp; Import", "/contacts"),
+        ("Contacts", "/contacts"),
         ("Sending Queue", "/queue"),
         ("Analytics", "/analytics"),
     ]:

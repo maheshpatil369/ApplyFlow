@@ -1,12 +1,19 @@
 {% extends "base.html" %}
-{% block title %}{{ c.email }}{% endblock %}
-{% block crumbs %}<a href="/contacts">Contacts</a> / {{ c.email }}{% endblock %}
+{% from "macros.html" import icon, copy_btn %}
+{% set display = c.name or c.email or "LinkedIn contact" %}
+{% block title %}{{ display }}{% endblock %}
+{% block crumbs %}<a href="/contacts">Contacts</a> / {{ display }}{% endblock %}
 {% block content %}
 <div class="mb-5 flex flex-wrap items-start justify-between gap-3">
-  <div><h1 class="break-all">{{ c.email }}</h1>
-    <div class="mt-2 flex flex-wrap gap-1">{% if c.verified %}<span class="badge-green">Verified source</span>{% else %}<span class="badge-amber">Unverified — sending disabled</span>{% endif %}
+  <div><h1 class="break-all">{{ display }}</h1>
+    <p class="mt-1 text-sm text-slate-500">{{ c.title }}{% if c.title and c.company %} · {% endif %}{{ c.company }}{% if c.email and c.name %} · {{ c.email }} {{ copy_btn(c.email, label="Copy email") }}{% endif %}</p>
+    <div class="mt-2 flex flex-wrap gap-1"><span class="{{ c.relationship_status | badge }}">{{ c.relationship_status }}</span>{% if not c.email %}<span class="badge-slate">No email (LinkedIn only)</span>{% elif c.verified %}<span class="badge-green">Verified source</span>{% else %}<span class="badge-amber">Unverified — sending disabled</span>{% endif %}
       {% if c.do_not_contact %}<span class="badge-red">Do not contact</span>{% endif %}{% if c.hard_bounced %}<span class="badge-red">Hard bounced</span>{% endif %}{% if c.invalid %}<span class="badge-red">Invalid</span>{% endif %}</div></div>
-  <a href="/applications/new?contact_id={{ c.id }}" class="btn-primary {% if c.do_not_contact or c.hard_bounced or c.invalid %}pointer-events-none opacity-50{% endif %}">New application email</a>
+  <div class="flex flex-wrap gap-2">
+    {% if c.linkedin_url %}<a href="{{ c.linkedin_url }}" target="_blank" rel="noopener noreferrer" class="btn-secondary">{{ icon("external", "h-4 w-4") }} LinkedIn profile</a>{% endif %}
+    <a href="/messages?contact_id={{ c.id }}{% if c.jobs %}&job_id={{ c.jobs[0].id }}{% endif %}" class="btn-secondary {% if c.do_not_contact %}pointer-events-none opacity-50{% endif %}">{{ icon("pen", "h-4 w-4") }} Write message</a>
+    {% if c.email %}<a href="/applications/new?contact_id={{ c.id }}" class="btn-primary {% if c.do_not_contact or c.hard_bounced or c.invalid %}pointer-events-none opacity-50{% endif %}">New application email</a>{% endif %}
+  </div>
 </div>
 <div class="grid gap-6 lg:grid-cols-3">
   <div class="space-y-6 lg:col-span-2">
@@ -14,10 +21,27 @@
       <input type="hidden" name="csrf_token" value="{{ csrf }}"><input type="hidden" name="action" value="save">
       <div><label class="label" for="name">Name</label><input class="input" id="name" name="name" value="{{ c.name }}"></div>
       <div><label class="label" for="company">Company</label><input class="input" id="company" name="company" value="{{ c.company }}"></div>
-      <div><label class="label" for="title">Title</label><input class="input" id="title" name="title" value="{{ c.title }}"></div>
+      <div><label class="label" for="title">Designation</label><input class="input" id="title" name="title" value="{{ c.title }}"></div>
+      <div><label class="label" for="relationship_status">Status</label><select class="select" id="relationship_status" name="relationship_status">{% for st in statuses %}<option {% if st == c.relationship_status %}selected{% endif %}>{{ st }}</option>{% endfor %}</select></div>
+      <div><label class="label" for="linkedin_url">LinkedIn URL</label><input class="input" id="linkedin_url" name="linkedin_url" type="url" value="{{ c.linkedin_url }}" placeholder="https://www.linkedin.com/in/…"></div>
+      <div><label class="label" for="email">Email</label>{% if c.email %}<input class="input" id="email" value="{{ c.email }}" disabled>{% else %}<input class="input" id="email" name="email" type="email" placeholder="Add if published">{% endif %}</div>
       <div class="sm:col-span-2"><label class="label" for="notes">Notes</label><textarea class="textarea" id="notes" name="notes" rows="2">{{ c.notes }}</textarea></div>
       <div class="sm:col-span-2"><button class="btn-primary">Save</button></div>
     </form>
+    <section class="card"><div class="card-header"><h2>Related jobs</h2></div>
+      <ul class="divide-y divide-slate-100 text-sm">{% for j in c.jobs %}
+        <li class="flex flex-wrap items-center justify-between gap-2 px-5 py-2.5"><span><a href="/jobs/{{ j.id }}">{{ j.title }}</a> <span class="text-xs text-slate-500">{{ j.company }}</span></span>
+          <span class="flex gap-1"><a class="btn-ghost btn-sm" href="/messages?contact_id={{ c.id }}&job_id={{ j.id }}&kind=referral">Referral message</a>
+          <form method="post" action="/contacts/{{ c.id }}"><input type="hidden" name="csrf_token" value="{{ csrf }}"><input type="hidden" name="action" value="unlink_job"><input type="hidden" name="job_id" value="{{ j.id }}"><button class="btn-ghost btn-sm" aria-label="Unlink {{ j.title }}">{{ icon("x", "h-4 w-4") }}</button></form></span></li>
+      {% else %}<li class="px-5 py-3 text-slate-500">Not linked to any job yet.</li>{% endfor %}</ul>
+      {% if candidates %}<form method="post" action="/contacts/{{ c.id }}" class="flex gap-2 border-t border-slate-100 p-4"><input type="hidden" name="csrf_token" value="{{ csrf }}"><input type="hidden" name="action" value="link_job">
+        <label class="sr-only" for="link-job">Job</label><select class="select" id="link-job" name="job_id">{% for j in candidates %}<option value="{{ j.id }}">{{ j.title }} — {{ j.company }}</option>{% endfor %}</select><button class="btn-secondary btn-sm">Link job</button></form>{% endif %}
+    </section>
+    <section class="card"><div class="card-header"><h2>Messages written</h2><a href="/messages?contact_id={{ c.id }}" class="text-xs">New</a></div>
+      <ul class="divide-y divide-slate-100 text-sm">{% for m in messages %}
+        <li class="px-5 py-2.5"><div class="flex justify-between gap-2"><span class="font-medium">{{ m.kind | replace("_", " ") | title }}</span><span class="text-xs text-slate-500">{% if m.sent_marked_at %}<span class="badge-green">Sent {{ m.sent_marked_at | localdate }}</span>{% else %}Saved {{ m.created_at | localdate }}{% endif %}</span></div>
+          <p class="mt-1 line-clamp-2 text-xs text-slate-600">{{ m.body }}</p></li>
+      {% else %}<li class="px-5 py-3 text-slate-500">No LinkedIn messages saved for this contact.</li>{% endfor %}</ul></section>
     <section class="card"><div class="card-header"><h2>Email history</h2></div>
       <ul class="divide-y divide-slate-100 text-sm">{% for d in drafts %}<li class="flex justify-between gap-2 px-5 py-2.5"><a href="/drafts/{{ d.id }}">{{ d.subject }}</a><span><span class="{{ d.status | badge }}">{{ d.status }}</span> <span class="text-xs text-slate-500">{{ d.updated_at | localdate }}</span></span></li>{% else %}<li class="px-5 py-3 text-slate-500">No emails to this contact.</li>{% endfor %}</ul></section>
   </div>

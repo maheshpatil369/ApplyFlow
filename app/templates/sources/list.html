@@ -8,6 +8,23 @@
   <form method="post" action="/jobs/discover"><input type="hidden" name="csrf_token" value="{{ csrf }}"><button class="btn-primary">{{ icon("refresh", "h-4 w-4") }} Run all now</button></form>
 </div>
 
+<div class="mb-6 grid gap-4 md:grid-cols-2">
+  <a href="/sources/directory" class="card card-body block no-underline hover:border-brand-300">
+    <h2>{{ icon("building", "mr-1 inline h-5 w-5") }} Add from company directory</h2>
+    <p class="mt-1 text-sm text-slate-500">Pick from ~145 companies (Google, Amazon, NVIDIA, JPMorgan, Stripe…) whose job boards are already known.</p>
+  </a>
+  <form method="post" action="/sources/from-link" class="card card-body space-y-2">
+    <input type="hidden" name="csrf_token" value="{{ csrf }}">
+    <h2>{{ icon("link", "mr-1 inline h-5 w-5") }} Add from any job link</h2>
+    <p class="text-sm text-slate-500">Open one job on the company's careers site, click Apply, and paste the address. The job board is detected automatically.</p>
+    <div class="flex flex-col gap-2 sm:flex-row">
+      <label class="sr-only" for="fl-url">Job or careers link</label><input id="fl-url" class="input" name="url" type="url" required placeholder="https://company.wd1.myworkdayjobs.com/External/job/…">
+      <label class="sr-only" for="fl-co">Company name</label><input id="fl-co" class="input sm:w-40" name="company_name" placeholder="Company name">
+      <button class="btn-primary">Add</button>
+    </div>
+  </form>
+</div>
+
 <section class="card mb-6">
   <div class="card-header"><h2>Source health</h2><a href="/sources" class="text-xs">Refresh</a></div>
   {% if sources %}

@@ -7,7 +7,7 @@ from fastapi.responses import Response
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.db import get_db
+from app.db import get_db, utcnow
 from app.deps import csrf_protect, flash, form_bool, form_int, redirect, render, require_user
 from app.models import (
     EXPERIENCE_LEVELS,
@@ -47,6 +47,35 @@ def overview(request: Request, db: Session = Depends(get_db)) -> Response:
         "followups_due": count(select(func.count(Application.id)).where(Application.followup_status == "due")),
         "awaiting_review": count(select(func.count(EmailDraft.id)).where(EmailDraft.status.in_(("draft", "failed", "unknown")))),
     }
+    from app.models import Contact, Interview, OutreachMessage
+    from app.services.common import local_today as _today
+
+    total_apps = count(select(func.count(Application.id)).where(Application.stage.not_in(("Interested", "Saved", "Preparing Application"))))
+    positive = count(select(func.count(Application.id)).where(Application.stage.in_(("Interview", "Offer", "Selected"))))
+    career = {
+        "matching": count(
+            select(func.count(JobPosting.id)).where(JobPosting.relevance_score >= 60, JobPosting.status.in_(("New", "Reviewed", "Saved")))
+        ),
+        "interviews": count(select(func.count(Interview.id)).where(Interview.status == "scheduled", Interview.scheduled_at >= utcnow())),
+        "referrals_requested": count(
+            select(func.count(func.distinct(OutreachMessage.contact_id))).where(
+                OutreachMessage.kind.in_(("referral", "alumni")),
+                OutreachMessage.sent_marked_at.is_not(None),
+                OutreachMessage.contact_id.is_not(None),
+            )
+        ),
+        "referral_responses": count(
+            select(func.count(Contact.id)).where(Contact.relationship_status.in_(("Replied", "Referral Received")))
+        ),
+        "referrals_received": count(select(func.count(Contact.id)).where(Contact.relationship_status == "Referral Received")),
+        "success_rate": round(100 * positive / total_apps) if total_apps else None,
+        "submitted": total_apps,
+        "overdue_followups": count(
+            select(func.count(Application.id)).where(
+                Application.next_followup_on < _today(), Application.followup_status.in_(("none", "due")), Application.closed_at.is_(None)
+            )
+        ),
+    }
     sources = db.scalars(select(JobSource).where(JobSource.adapter_type != "manual")).all()
     active_sources = [s for s in sources if s.enabled and not s.paused]
     failing = [s for s in sources if s.last_error]
@@ -71,6 +100,7 @@ def overview(request: Request, db: Session = Depends(get_db)) -> Response:
         "overview.html",
         {
             "cards": cards,
+            "career": career,
             "checklist": checklist,
             "active_sources": active_sources,
             "failing": failing,

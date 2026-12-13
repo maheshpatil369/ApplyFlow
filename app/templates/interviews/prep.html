@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% from "macros.html" import icon, empty, copy_btn %}
+{% block title %}Prep: {{ app.job_title }}{% endblock %}
+{% block crumbs %}<a href="/interviews">Interview Prep</a> / {{ app.company }}{% endblock %}
+{% block content %}
+<div class="mb-5 flex flex-wrap items-start justify-between gap-3">
+  <div><span class="{{ app.stage | badge }}">{{ app.stage }}</span><h1 class="mt-2">{{ app.job_title }}</h1><p class="text-sm text-slate-600">{{ app.company }} · <a href="/applications/{{ app.id }}">application</a>{% if app.job %} · <a href="/jobs/{{ app.job.id }}/open" target="_blank" rel="noopener noreferrer">job description{{ icon("external", "ml-0.5 inline h-3.5 w-3.5") }}</a>{% endif %}</p></div>
+  <a href="/companies?q={{ app.company | urlencode }}" class="btn-secondary btn-sm">{{ icon("building", "h-4 w-4") }} Company research</a>
+</div>
+<div class="grid gap-6 lg:grid-cols-3">
+  <div class="space-y-6 lg:col-span-2">
+    <section class="card" id="questions">
+      <div class="card-header flex-wrap gap-2"><h2>Practice questions <span class="text-sm font-normal text-slate-500">({{ answered }}/{{ questions | length }} answered)</span></h2>
+        <form method="post" action="/interviews/{{ app.id }}/questions"><input type="hidden" name="csrf_token" value="{{ csrf }}"><input type="hidden" name="action" value="generate"><button class="btn-primary btn-sm">{{ icon("sparkle", "h-4 w-4") }} Generate questions</button></form></div>
+      <nav class="flex flex-wrap gap-1 border-b border-slate-100 px-5 py-2" aria-label="Question categories"><a href="/interviews/{{ app.id }}#questions" class="{{ 'badge-blue' if not category else 'badge-slate' }} no-underline">All</a>{% for k, label in categories.items() %}<a href="/interviews/{{ app.id }}?category={{ k }}#questions" class="{{ 'badge-blue' if category == k else 'badge-slate' }} no-underline">{{ label }}</a>{% endfor %}</nav>
+      {% if questions %}
+      <ol class="divide-y divide-slate-100">{% for q in questions %}
+        <li id="q-{{ q.id }}" class="px-5 py-3">
+          <div class="flex items-start justify-between gap-2"><p class="text-sm font-medium text-slate-900">{{ q.question }}</p><span class="flex shrink-0 items-center gap-1"><span class="badge-slate">{{ categories.get(q.category, q.category) }}</span>{{ copy_btn(q.question, label="Copy question") }}</span></div>
+          <form method="post" action="/interviews/question/{{ q.id }}" class="mt-2 space-y-2"><input type="hidden" name="csrf_token" value="{{ csrf }}">
+            <label class="sr-only" for="ans-{{ q.id }}">Your answer</label><textarea class="textarea text-sm" id="ans-{{ q.id }}" name="answer" rows="{{ 3 if q.answer else 2 }}" placeholder="Write your answer (bullet points are fine)">{{ q.answer }}</textarea>
+            <div class="flex gap-2"><button class="btn-secondary btn-sm">Save answer</button><button class="btn-ghost btn-sm text-red-700" name="action" value="delete" data-confirm="Remove this question?">Remove</button></div></form>
+        </li>{% endfor %}</ol>
+      {% else %}<div class="p-5">{{ empty("No questions yet", "Generate a list from the job description and your resume, or add your own below.", None, None, "mic") }}</div>{% endif %}
+      <form method="post" action="/interviews/{{ app.id }}/questions" class="flex flex-col gap-2 border-t border-slate-100 p-4 sm:flex-row"><input type="hidden" name="csrf_token" value="{{ csrf }}">
+        <label class="sr-only" for="nq">New question</label><input class="input" id="nq" name="question" placeholder="Add your own question (e.g. one a senior told you they ask)">
+        <label class="sr-only" for="nqc">Category</label><select class="select sm:w-44" id="nqc" name="category">{% for k, label in categories.items() %}<option value="{{ k }}">{{ label }}</option>{% endfor %}</select>
+        <button class="btn-secondary">Add</button></form>
+    </section>
+  </div>
+  <div class="space-y-6">
+    <form method="post" action="/interviews/{{ app.id }}/schedule" class="card card-body space-y-3"><input type="hidden" name="csrf_token" value="{{ csrf }}">
+      <h2>{{ icon("plus", "mr-1 inline h-5 w-5") }} Add interview round</h2>
+      <div><label class="label" for="rn">Round</label><input class="input" id="rn" name="round_name" placeholder="e.g. Technical round 1"></div>
+      <div><label class="label" for="sa">Date &amp; time (your timezone)</label><input class="input" id="sa" name="scheduled_at" type="datetime-local"></div>
+      <div><label class="label" for="md">Mode</label><select class="select" id="md" name="mode"><option>Video call</option><option>Phone</option><option>On-site</option><option>Online assessment</option></select></div>
+      <div><label class="label" for="nt">Notes</label><textarea class="textarea" id="nt" name="notes" rows="2" placeholder="Interviewer, link, address…"></textarea></div>
+      <button class="btn-primary w-full">Add round</button>
+    </form>
+    {% for iv in interviews %}
+    <section class="card" id="round-{{ iv.id }}">
+      <div class="card-header"><h2>{{ iv.round_name }}</h2><span class="{{ iv.status | badge }}">{{ iv.status }}</span></div>
+      <div class="card-body space-y-3 text-sm">
+        <p>{% if iv.scheduled_at %}{{ iv.scheduled_at | localdt }} <span class="text-xs text-slate-500">({{ iv.scheduled_at | until }})</span>{% else %}Date not set{% endif %}{% if iv.mode %} · {{ iv.mode }}{% endif %}</p>
+        <form method="post" action="/interviews/round/{{ iv.id }}" class="space-y-1"><input type="hidden" name="csrf_token" value="{{ csrf }}"><input type="hidden" name="action" value="checklist">
+          <fieldset><legend class="label">Checklist</legend>{% for item, done in (iv.checklist or {}).items() %}
+            <label class="flex items-start gap-2 py-0.5"><input class="check mt-0.5" type="checkbox" name="done" value="{{ item }}" {% if done %}checked{% endif %}> <span class="{% if done %}text-slate-400 line-through{% endif %}">{{ item }}</span></label>{% endfor %}</fieldset>
+          <button class="btn-secondary btn-sm">Save checklist</button></form>
+        <form method="post" action="/interviews/round/{{ iv.id }}" class="space-y-2 border-t border-slate-100 pt-3"><input type="hidden" name="csrf_token" value="{{ csrf }}"><input type="hidden" name="action" value="save">
+          <div class="grid grid-cols-2 gap-2"><div><label class="label" for="st-{{ iv.id }}">Status</label><select class="select" id="st-{{ iv.id }}" name="status">{% for s in statuses %}<option {% if s == iv.status %}selected{% endif %}>{{ s }}</option>{% endfor %}</select></div>
+            <div><label class="label" for="dt-{{ iv.id }}">Reschedule</label><input class="input" id="dt-{{ iv.id }}" name="scheduled_at" type="datetime-local"></div></div>
+          <label class="label" for="nt-{{ iv.id }}">Notes</label><textarea class="textarea" id="nt-{{ iv.id }}" name="notes" rows="3">{{ iv.notes }}</textarea>
+          <div class="flex gap-2"><button class="btn-secondary btn-sm">Save</button><button class="btn-ghost btn-sm text-red-700" name="action" value="delete" data-confirm="Remove this interview round?">Remove</button></div></form>
+      </div>
+    </section>
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}

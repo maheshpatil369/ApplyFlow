@@ -255,7 +255,7 @@ def get(db: Session, key: str) -> list[str]:
         rows = db.execute(select(Company.domain).where(Company.domain.is_not(None)).order_by(Company.updated_at.desc()).limit(150))
         return _merge(d for (d,) in rows if d)
     if key == "emails":
-        return _merge(e for (e,) in db.execute(select(Contact.email).order_by(Contact.updated_at.desc()).limit(250)))
+        return _merge(e for (e,) in db.execute(select(Contact.email).order_by(Contact.updated_at.desc()).limit(250)) if e)
     if key == "skills":
         return _merge(profile.skills or [], sorted(SKILLS))
     if key == "locations":

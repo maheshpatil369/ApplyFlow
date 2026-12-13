@@ -25,6 +25,10 @@ found on those sites, open the posting yourself, then use **Job Discovery → Ad
 | `remotive` | `remotive.com/api/remote-jobs?category=…` | public API | n/a | no | always links back to Remotive; low frequency; region-locked jobs filtered |
 | `rss` | any feed URL | publisher feed | **enforced** | no | optional “Company: Title” parsing |
 | `careers_page` | a single careers page | schema.org `JobPosting` JSON-LD | **enforced** | no | no crawling and no JavaScript; errors if the page has no structured data |
+| `workday` | `{host}/wday/cxs/{tenant}/{site}/jobs` (POST, the JSON the careers site loads) | careers-site JSON (not a documented API) | **enforced** | no (newest 5 pages) | ≥ 4 s between requests (Workday blocks faster clients for 30–40 min); descriptions fetched for title-matching jobs, max `max_details` |
+| `oracle` | `{host}/hcmRestApi/resources/latest/recruitingCEJobRequisitions` | careers-site JSON | **enforced** | no (newest 5 × 100) | JPMorgan Chase, Oracle, Texas Instruments… |
+| `amazon` | `www.amazon.jobs/en/search.json` | careers-site JSON | **enforced** | no (newest 300) | optional country (ISO-3) and search text |
+| `google` | `www.google.com/about/careers/applications/jobs/results` | data embedded in the results page | **enforced** | no (newest 20) | Google's robots.txt disallows `page=`, so only the first page is read; fails with a clear error if the page format changes |
 | `manual` | — | user-provided | — | — | manual entries and CSV/XLSX imports |
 
 ### Behaviour common to all adapters
@@ -35,6 +39,13 @@ found on those sites, open the posting yourself, then use **Job Discovery → Ad
 - HTTP 429 → the run stops and the next run is delayed by Retry-After (at least one hour). 401/403 → error, with no retry.
 - 5 consecutive failures → auto-paused with the reason shown in the source health panel.
 - Original job URL, source listing URL, first-seen and last-checked dates are stored for every job.
+
+## Company directory and "add from any job link"
+
+`companies.json` (project root) lists ~145 companies and their job boards. It is shared with the standalone
+`job_alert.py` script, so both read the same data. **Sources → Add from company directory** turns selected companies
+into sources; companies without a readable board still get a Company record, careers link and referral searches.
+**Sources → Add from any job link** detects the board behind a pasted job URL (`app/sources/detect.py`).
 
 ## Finding company boards
 Open a company's careers page and look at the application links:

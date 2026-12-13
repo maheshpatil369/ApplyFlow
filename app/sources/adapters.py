@@ -563,3 +563,7 @@ class ManualAdapter(SourceAdapter):
 
 def now_utc() -> datetime:
     return datetime.now(UTC).replace(tzinfo=None)
+
+
+# Large-company career sites ported from Job Alert (Workday, Oracle, Amazon, Google).
+from app.sources import enterprise  # noqa: E402,F401  (registers adapters)

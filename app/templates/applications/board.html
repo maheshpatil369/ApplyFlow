@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% from "macros.html" import icon, empty %}
+{% block title %}Applications board{% endblock %}
+{% block crumbs %}<a href="/applications">Job Applications</a> / Board{% endblock %}
+{% block content %}
+<div class="mb-4 flex flex-wrap items-end justify-between gap-3">
+  <div><h1>Applications board</h1><p class="mt-1 text-sm text-slate-500">Move a card with its stage menu. Every move is recorded in the application's timeline.</p></div>
+  <form method="get" class="flex gap-2" role="search"><label class="sr-only" for="bq">Search</label><input class="input" id="bq" name="q" value="{{ q }}" placeholder="Company or title"><button class="btn-secondary">Filter</button></form>
+</div>
+{% set view = "board" %}{% include "applications/_nav.html" %}
+<div class="flex gap-4 overflow-x-auto pb-4" tabindex="0" aria-label="Stages (scroll sideways)">
+  {% for st in stages %}
+  <section class="w-72 shrink-0 rounded-xl border border-slate-200 bg-slate-50" aria-labelledby="col-{{ loop.index }}">
+    <h2 id="col-{{ loop.index }}" class="flex items-center justify-between px-3 py-2 text-sm"><span class="{{ st | badge }}">{{ st }}</span><span class="text-xs text-slate-500">{{ columns[st] | length }}</span></h2>
+    <ul class="space-y-2 px-2 pb-3">
+      {% for a in columns[st] %}
+      <li class="card card-body p-3">
+        <a href="/applications/{{ a.id }}" class="block text-sm font-medium text-slate-900">{{ a.job_title }}</a>
+        <p class="text-xs text-slate-500">{{ a.company }}{% if a.next_followup_on %} · follow-up {{ a.next_followup_on | localdate }}{% endif %}</p>
+        <div class="mt-2 flex items-center gap-1">
+          <form method="post" action="/applications/{{ a.id }}/stage" class="flex flex-1 gap-1"><input type="hidden" name="csrf_token" value="{{ csrf }}"><input type="hidden" name="back" value="/applications/board{% if q %}?q={{ q | urlencode }}{% endif %}">
+            <label class="sr-only" for="stg-{{ a.id }}">Stage for {{ a.job_title }}</label>
+            <select class="select py-1 text-xs" id="stg-{{ a.id }}" name="stage">{% for s2 in stages %}<option {% if s2 == st %}selected{% endif %}>{{ s2 }}</option>{% endfor %}</select>
+            <button class="btn-ghost btn-sm">Move</button></form>
+          {% if a.job %}<a href="/jobs/{{ a.job.id }}/open" target="_blank" rel="noopener noreferrer" class="btn-ghost btn-sm" aria-label="Open job posting in a new tab">{{ icon("external", "h-4 w-4") }}</a>{% endif %}
+        </div>
+      </li>
+      {% else %}<li class="px-1 text-xs text-slate-400">Empty</li>{% endfor %}
+    </ul>
+  </section>
+  {% endfor %}
+</div>
+{% endblock %}

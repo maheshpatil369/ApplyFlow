@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% from "macros.html" import icon, empty, copy_btn %}
+{% block title %}Referral Finder{% endblock %}
+{% block crumbs %}Referral Finder{% endblock %}
+{% block content %}
+{{ sg("companies") }}
+<div class="mb-5"><h1>Referral Finder</h1>
+  <p class="mt-1 text-sm text-slate-500">Opens LinkedIn people searches in a new tab, in your own signed-in browser. ApplyFlow never reads or scrapes LinkedIn and never sends LinkedIn messages: you choose who to contact, save them here, and send messages yourself.</p></div>
+
+<form method="get" action="/referrals" class="card card-body mb-6 grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end" role="search">
+  {% if job %}<input type="hidden" name="job_id" value="{{ job.id }}">{% endif %}
+  <div><label class="label" for="rf-company">Company</label><input class="input" id="rf-company" name="company" value="{{ company }}" required autocomplete="off" data-suggest="sg-companies" placeholder="e.g. Google"></div>
+  <div><label class="label" for="rf-role">Role</label><input class="input" id="rf-role" name="role" value="{{ role }}" placeholder="{{ profile.target_roles[0] if profile.target_roles else 'software engineer' }}"></div>
+  <button class="btn-primary">{{ icon("search", "h-4 w-4") }} Find people</button>
+  {% if picks %}<div class="flex flex-wrap gap-1.5 sm:col-span-3"><span class="text-xs text-slate-500">Quick pick:</span>{% for p in picks %}<a class="badge-slate no-underline hover:bg-slate-200" href="/referrals?company={{ p | urlencode }}">{{ p }}</a>{% endfor %}</div>{% endif %}
+</form>
+
+{% if company %}
+<div class="grid gap-6 lg:grid-cols-3">
+  <div class="space-y-6 lg:col-span-2">
+    <section class="card">
+      <div class="card-header"><h2>LinkedIn searches for {{ company }}{% if job %} · <span class="font-normal">{{ job.title }}</span>{% endif %}</h2></div>
+      {% if not college %}<p class="alert-info mx-5 mt-4 text-sm">{{ icon("alert", "h-4 w-4 shrink-0") }}<span>Add your college under <a href="/settings#profile">Settings → Profile → Education</a> to also get an alumni search.</span></p>{% endif %}
+      <ul class="divide-y divide-slate-100">{% for l in links %}
+        <li class="flex flex-wrap items-center justify-between gap-3 px-5 py-3">
+          <div class="min-w-0"><p class="font-medium text-slate-900">{{ l.label }}</p><p class="text-xs text-slate-500">{{ l.hint }}</p></div>
+          <div class="flex shrink-0 gap-1">{{ copy_btn(l.url, label="Copy search link") }}<a href="{{ l.url }}" target="_blank" rel="noopener noreferrer" class="btn-secondary btn-sm">{{ icon("external", "h-4 w-4") }} Open in LinkedIn<span class="sr-only"> (new tab)</span></a></div>
+        </li>{% endfor %}</ul>
+    </section>
+
+    <section class="card">
+      <div class="card-header"><h2>People you saved at {{ company }}</h2><span class="text-xs text-slate-500">{{ contacts | length }}</span></div>
+      {% if contacts %}
+      <div class="table-wrap"><table class="table">
+        <thead><tr><th>Person</th><th>Status</th><th class="text-right">Actions</th></tr></thead>
+        <tbody class="divide-y divide-slate-100">{% for c in contacts %}
+          <tr><td><a href="/contacts/{{ c.id }}" class="font-medium text-slate-900">{{ c.name or c.email or "LinkedIn contact" }}</a><div class="text-xs text-slate-500">{{ c.title }}</div></td>
+            <td><form method="post" action="/contacts/{{ c.id }}" class="flex gap-1"><input type="hidden" name="csrf_token" value="{{ csrf }}"><input type="hidden" name="action" value="status"><input type="hidden" name="back" value="{{ request.url.path }}?{{ request.url.query }}">
+              <label class="sr-only" for="st-{{ c.id }}">Status for {{ c.name }}</label><select class="select py-1 text-xs" id="st-{{ c.id }}" name="relationship_status">{% for st in statuses %}<option {% if st == c.relationship_status %}selected{% endif %}>{{ st }}</option>{% endfor %}</select><button class="btn-ghost btn-sm">Save</button></form></td>
+            <td class="whitespace-nowrap text-right">
+              {% if c.linkedin_url %}<a href="{{ c.linkedin_url }}" target="_blank" rel="noopener noreferrer" class="btn-ghost btn-sm" aria-label="Open {{ c.name }}'s LinkedIn profile in a new tab">{{ icon("external", "h-4 w-4") }}</a>{% endif %}
+              <a href="/messages?contact_id={{ c.id }}{% if job %}&job_id={{ job.id }}{% endif %}&kind=referral" class="btn-secondary btn-sm">{{ icon("pen", "h-4 w-4") }} Message</a></td></tr>
+        {% endfor %}</tbody></table></div>
+      {% else %}<div class="p-5">{{ empty("Nobody saved yet", "Open a search above, find someone relevant, and save them with the form on the right.", None, None, "users") }}</div>{% endif %}
+    </section>
+  </div>
+
+  <div class="space-y-6">
+    <form method="post" action="/contacts/new" class="card card-body space-y-3">
+      <input type="hidden" name="csrf_token" value="{{ csrf }}"><input type="hidden" name="back" value="{{ request.url.path }}?{{ request.url.query }}">
+      <h2>{{ icon("plus", "mr-1 inline h-5 w-5") }} Save a person</h2>
+      <div><label class="label" for="p-name">Name</label><input class="input" id="p-name" name="name" required></div>
+      <div><label class="label" for="p-title">Designation</label><input class="input" id="p-title" name="title" placeholder="e.g. Senior Software Engineer"></div>
+      <div><label class="label" for="p-li">LinkedIn profile URL</label><input class="input" id="p-li" name="linkedin_url" type="url" required placeholder="https://www.linkedin.com/in/…"></div>
+      <div><label class="label" for="p-co">Company</label><input class="input" id="p-co" name="company" value="{{ company }}"></div>
+      {% if jobs %}<div><label class="label" for="p-job">Related job</label><select class="select" id="p-job" name="job_id"><option value="">None</option>{% for j in jobs %}<option value="{{ j.id }}" {% if job and job.id == j.id %}selected{% endif %}>{{ j.title }}</option>{% endfor %}</select></div>{% endif %}
+      <div><label class="label" for="p-notes">Private notes</label><textarea class="textarea" id="p-notes" name="notes" rows="2" placeholder="e.g. same college, works on payments team"></textarea></div>
+      <button class="btn-primary w-full">Save contact</button>
+    </form>
+    {% if jobs %}
+    <section class="card"><div class="card-header"><h2>Open jobs at {{ company }}</h2></div>
+      <ul class="divide-y divide-slate-100 text-sm">{% for j in jobs %}<li class="flex items-center justify-between gap-2 px-5 py-2"><a href="/referrals?job_id={{ j.id }}" class="min-w-0 truncate {% if job and job.id == j.id %}font-semibold{% endif %}">{{ j.title }}</a><a href="/jobs/{{ j.id }}/open" target="_blank" rel="noopener noreferrer" class="btn-ghost btn-sm shrink-0" aria-label="Open the application page for {{ j.title }} in a new tab">{{ icon("external", "h-4 w-4") }}</a></li>{% endfor %}</ul></section>
+    {% endif %}
+  </div>
+</div>
+{% else %}
+{{ empty("Pick a company", "Type a company name, choose a quick pick, or use “Find referrals” on any job.", None, None, "users") }}
+{% endif %}
+{% endblock %}

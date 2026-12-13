@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% from "macros.html" import icon, empty %}
+{% block title %}Applications calendar{% endblock %}
+{% block crumbs %}<a href="/applications">Job Applications</a> / Calendar{% endblock %}
+{% block content %}
+<div class="mb-4"><h1>Calendar</h1><p class="mt-1 text-sm text-slate-500">Interviews, follow-ups due and applications submitted, from two weeks ago to six weeks ahead.</p></div>
+{% set view = "calendar" %}{% include "applications/_nav.html" %}
+{% if agenda %}
+<div class="space-y-3">
+  {% for d, items in agenda %}
+  <section class="card {% if d == today %}border-brand-300{% endif %}">
+    <h2 class="card-header text-sm">{{ d.strftime("%a %d %b %Y") }}{% if d == today %} <span class="badge-blue">Today</span>{% elif d < today %} <span class="text-xs font-normal text-slate-400">past</span>{% endif %}</h2>
+    <ul class="divide-y divide-slate-100 text-sm">{% for it in items %}
+      <li class="flex items-center gap-3 px-5 py-2"><span class="{{ 'badge-violet' if it.kind == 'Interview' else ('badge-amber' if it.kind == 'Follow-up' else 'badge-green') }} w-20 justify-center">{{ it.kind }}</span>
+        <a href="{{ it.href }}" class="min-w-0 flex-1 truncate">{{ it.title }}</a><span class="text-xs text-slate-500">{{ it.company }}{% if it.at %} · {{ it.at | localdt("%H:%M") }}{% endif %}</span></li>{% endfor %}</ul>
+  </section>
+  {% endfor %}
+</div>
+{% else %}{{ empty("Nothing scheduled", "Follow-up dates, interview dates and applied dates appear here.", "/interviews", "Interview prep", "clock") }}{% endif %}
+{% endblock %}

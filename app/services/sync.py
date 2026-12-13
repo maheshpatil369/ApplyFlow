@@ -71,7 +71,7 @@ def _apps_by_contact(db: Session) -> dict[str, list[Application]]:
     ).all()
     out: dict[str, list[Application]] = {}
     for a in rows:
-        if a.contact is not None:
+        if a.contact is not None and a.contact.email:
             out.setdefault(a.contact.email.lower(), []).append(a)
     return out
 

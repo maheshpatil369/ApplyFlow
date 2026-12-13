@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% from "macros.html" import icon, empty %}
+{% block title %}Interview Prep{% endblock %}
+{% block crumbs %}Interview Prep{% endblock %}
+{% block content %}
+<div class="mb-5"><h1>Interview Prep</h1><p class="mt-1 text-sm text-slate-500">Schedule rounds, work through a checklist, and practise questions generated from the job description, your resume projects and saved company research. Works offline; no AI service is needed.</p></div>
+<div class="grid gap-6 lg:grid-cols-3">
+  <section class="card lg:col-span-2"><div class="card-header"><h2>Upcoming interviews</h2></div>
+    <ul class="divide-y divide-slate-100 text-sm">{% for iv in upcoming %}
+      <li class="flex flex-wrap items-center justify-between gap-2 px-5 py-3"><div><a href="/interviews/{{ iv.application_id }}" class="font-medium">{{ iv.round_name }} · {{ iv.application.job_title }}</a><p class="text-xs text-slate-500">{{ iv.application.company }}{% if iv.mode %} · {{ iv.mode }}{% endif %}</p></div>
+        <div class="text-right text-xs">{% if iv.scheduled_at %}<span class="badge-violet">{{ iv.scheduled_at | localdt }}</span><div class="mt-0.5 text-slate-500">{{ iv.scheduled_at | until }}</div>{% else %}<span class="badge-slate">Date not set</span>{% endif %}
+          <div class="mt-1 text-slate-500">Checklist {{ (iv.checklist or {}).values() | select | list | length }}/{{ (iv.checklist or {}) | length }}</div></div></li>
+    {% else %}<li class="p-5">{{ empty("No interviews scheduled", "Open an application below and add a round when you get an invite.", None, None, "mic") }}</li>{% endfor %}</ul></section>
+  <section class="card"><div class="card-header"><h2>Prepare for</h2></div>
+    <ul class="divide-y divide-slate-100 text-sm">{% for a in active %}
+      <li class="flex items-center justify-between gap-2 px-5 py-2"><a href="/interviews/{{ a.id }}" class="min-w-0 truncate">{{ a.job_title }} <span class="text-xs text-slate-500">· {{ a.company }}</span></a><span class="{{ a.stage | badge }}">{{ a.stage }}</span></li>
+    {% else %}<li class="px-5 py-3 text-slate-500">Applications at Applied, Assessment, Interview or Offer appear here.</li>{% endfor %}</ul></section>
+</div>
+{% if past %}
+<section class="card mt-6"><div class="card-header"><h2>Past rounds</h2></div>
+  <ul class="divide-y divide-slate-100 text-sm">{% for iv in past %}<li class="flex justify-between gap-2 px-5 py-2"><a href="/interviews/{{ iv.application_id }}">{{ iv.round_name }} · {{ iv.application.job_title }} <span class="text-xs text-slate-500">{{ iv.application.company }}</span></a><span class="{{ iv.status | badge }}">{{ iv.status }}</span></li>{% endfor %}</ul></section>
+{% endif %}
+{% endblock %}

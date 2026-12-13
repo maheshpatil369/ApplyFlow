@@ -8,9 +8,9 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
-from app.db import get_db
-from app.deps import client_ip, csrf_protect, flash, form_bool, redirect, render, require_user
-from app.models import Contact, EmailDraft, ImportBatch
+from app.db import get_db, utcnow
+from app.deps import client_ip, csrf_protect, flash, form_bool, form_int, redirect, render, require_user, safe_back
+from app.models import CONTACT_STATUSES, Contact, ContactJob, EmailDraft, ImportBatch, JobPosting
 from app.services import email_utils as eu
 from app.services.common import audit
 from app.services.importer import (
@@ -30,13 +30,42 @@ from app.uploads import UploadTooLarge, read_upload_limited
 router = APIRouter(dependencies=[Depends(require_user), Depends(csrf_protect)])
 
 
+def clean_linkedin_url(value: str) -> str | None:
+    """A https://*.linkedin.com/... profile URL, "" when empty, None when it is something else."""
+    from urllib.parse import urlsplit
+
+    v = (value or "").strip()
+    if not v:
+        return ""
+    if not v.lower().startswith(("http://", "https://")):
+        v = "https://" + v
+    host = (urlsplit(v).hostname or "").lower()
+    if not is_http_url(v) or not (host == "linkedin.com" or host.endswith(".linkedin.com")):
+        return None
+    return v[:500]
+
+
+def set_relationship(contact: Contact, status: str) -> None:
+    """Set the CRM status; keeps the do-not-contact suppression flag in sync."""
+    if status not in CONTACT_STATUSES:
+        return
+    contact.relationship_status = status
+    if status == "Do Not Contact":
+        contact.do_not_contact = True
+        contact.dnc_reason = contact.dnc_reason or "Marked by you"
+
+
 @router.get("/contacts")
 def contact_list(request: Request, q: str = "", filter: str = "", db: Session = Depends(get_db)) -> Response:
     stmt = select(Contact)
     if q:
         like = f"%{q[:100]}%"
         stmt = stmt.where(or_(Contact.email.ilike(like), Contact.name.ilike(like), Contact.company.ilike(like)))
-    if filter == "unverified":
+    if filter in CONTACT_STATUSES:
+        stmt = stmt.where(Contact.relationship_status == filter)
+    elif filter == "linkedin":
+        stmt = stmt.where(Contact.linkedin_url != "")
+    elif filter == "unverified":
         stmt = stmt.where(Contact.verified.is_(False))
     elif filter == "suppressed":
         stmt = stmt.where(or_(Contact.do_not_contact.is_(True), Contact.hard_bounced.is_(True), Contact.invalid.is_(True)))
@@ -47,7 +76,15 @@ def contact_list(request: Request, q: str = "", filter: str = "", db: Session = 
         request,
         db,
         "contacts/list.html",
-        {"contacts": contacts, "batches": batches, "q": q, "filter": filter, "total": total, "nav": "contacts"},
+        {
+            "contacts": contacts,
+            "batches": batches,
+            "q": q,
+            "filter": filter,
+            "total": total,
+            "statuses": CONTACT_STATUSES,
+            "nav": "contacts",
+        },
     )
 
 
@@ -126,34 +163,53 @@ async def import_commit(batch_id: int, request: Request, db: Session = Depends(g
 @router.post("/contacts/new")
 async def contact_new(request: Request, db: Session = Depends(get_db)) -> Response:
     form = await request.form()
-    email = eu.normalize_email(str(form.get("email", "")))
-    if not eu.is_valid_email_syntax(email):
+    back = safe_back(form.get("back"), "/contacts")
+    email = eu.normalize_email(str(form.get("email", ""))) if str(form.get("email", "")).strip() else ""
+    linkedin = clean_linkedin_url(str(form.get("linkedin_url", "")))
+    if linkedin is None:
+        flash(request, "The LinkedIn URL must be a linkedin.com address.", "error")
+        return redirect(back)
+    if not email and not linkedin:
+        flash(request, "Enter an email address or a LinkedIn profile URL.", "error")
+        return redirect(back)
+    if email and not eu.is_valid_email_syntax(email):
         flash(request, "Enter a valid email address.", "error")
-        return redirect("/contacts")
-    if db.scalar(select(Contact.id).where(Contact.email == email)):
-        flash(request, "That contact already exists.", "warning")
-        return redirect("/contacts")
+        return redirect(back)
+    existing = db.scalar(select(Contact).where(Contact.email == email)) if email else None
+    if existing is None and linkedin:
+        existing = db.scalar(select(Contact).where(Contact.linkedin_url == linkedin))
+    if existing is not None:
+        _link_job(db, existing, form_int(form, "job_id"))
+        db.commit()
+        flash(request, "That contact already exists" + (" — linked to this job." if form_int(form, "job_id") else "."), "warning")
+        return redirect(back if back != "/contacts" else f"/contacts/{existing.id}")
     source_url = str(form.get("source_url", "")).strip()
     has_source = is_http_url(source_url)
     c = Contact(
-        email=email,
+        email=email or None,
+        linkedin_url=linkedin,
         name=str(form.get("name", "")).strip()[:200],
         company=str(form.get("company", "")).strip()[:200],
         title=str(form.get("title", "")).strip()[:200],
-        source_type="manual",
+        source_type="linkedin" if linkedin and not email else "manual",
         source_url=source_url[:1500] if has_source else "",
         verified=has_source and form_bool(form, "published_confirmed"),
         verified_note="Added manually with public source URL" if has_source and form_bool(form, "published_confirmed") else "",
         notes=str(form.get("notes", "")).strip()[:2000],
     )
+    set_relationship(c, str(form.get("relationship_status", "Not Contacted")))
     db.add(c)
+    db.flush()
+    _link_job(db, c, form_int(form, "job_id"))
     db.commit()
-    flash(
-        request,
-        "Contact added." + ("" if c.verified else " It stays unverified (sending disabled) until you record where it was published."),
-        "success",
-    )
-    return redirect(f"/contacts/{c.id}")
+    note = "" if c.verified or not c.email else " Its email stays unverified (sending disabled) until you record where it was published."
+    flash(request, "Contact added." + note, "success")
+    return redirect(back if back != "/contacts" else f"/contacts/{c.id}")
+
+
+def _link_job(db: Session, c: Contact, job_id: int | None) -> None:
+    if job_id and db.get(JobPosting, job_id) is not None and db.get(ContactJob, (c.id, job_id)) is None:
+        db.add(ContactJob(contact_id=c.id, job_id=job_id))
 
 
 def _contact(db: Session, cid: int) -> Contact:
@@ -166,8 +222,27 @@ def _contact(db: Session, cid: int) -> Contact:
 @router.get("/contacts/{cid}")
 def contact_detail(cid: int, request: Request, db: Session = Depends(get_db)) -> Response:
     c = _contact(db, cid)
+    from app.models import OutreachMessage
+    from app.services.normalize import norm_company
+
     drafts = db.scalars(select(EmailDraft).where(EmailDraft.contact_id == c.id).order_by(EmailDraft.created_at.desc())).all()
-    return render(request, db, "contacts/detail.html", {"c": c, "drafts": drafts, "nav": "contacts"})
+    messages = db.scalars(
+        select(OutreachMessage)
+        .where(OutreachMessage.contact_id == c.id, OutreachMessage.is_template.is_(False))
+        .order_by(OutreachMessage.created_at.desc())
+        .limit(50)
+    ).all()
+    linked = {j.id for j in c.jobs}
+    job_stmt = select(JobPosting).order_by(JobPosting.first_seen_at.desc()).limit(50)
+    if c.company:
+        job_stmt = job_stmt.where(JobPosting.norm_company == norm_company(c.company))
+    candidates = [j for j in db.scalars(job_stmt).all() if j.id not in linked]
+    return render(
+        request,
+        db,
+        "contacts/detail.html",
+        {"c": c, "drafts": drafts, "messages": messages, "candidates": candidates, "statuses": CONTACT_STATUSES, "nav": "contacts"},
+    )
 
 
 @router.post("/contacts/{cid}")
@@ -181,6 +256,27 @@ async def contact_update(cid: int, request: Request, db: Session = Depends(get_d
         c.company = str(form.get("company", "")).strip()[:200]
         c.title = str(form.get("title", "")).strip()[:200]
         c.notes = str(form.get("notes", "")).strip()[:2000]
+        linkedin = clean_linkedin_url(str(form.get("linkedin_url", "")))
+        if linkedin is None:
+            flash(request, "The LinkedIn URL must be a linkedin.com address.", "error")
+            return redirect(f"/contacts/{c.id}")
+        c.linkedin_url = linkedin
+        new_email = eu.normalize_email(str(form.get("email", ""))) if str(form.get("email", "")).strip() else ""
+        if new_email and not c.email:
+            if not eu.is_valid_email_syntax(new_email) or db.scalar(select(Contact.id).where(Contact.email == new_email)):
+                flash(request, "That email is invalid or belongs to another contact.", "error")
+                return redirect(f"/contacts/{c.id}")
+            c.email = new_email
+        set_relationship(c, str(form.get("relationship_status", c.relationship_status)))
+    elif action == "status":
+        set_relationship(c, str(form.get("relationship_status", "")))
+        c.last_contacted_at = c.last_contacted_at if c.relationship_status in ("Not Contacted", "Do Not Contact") else utcnow()
+    elif action == "link_job":
+        _link_job(db, c, form_int(form, "job_id"))
+    elif action == "unlink_job":
+        link = db.get(ContactJob, (c.id, form_int(form, "job_id") or 0))
+        if link is not None:
+            db.delete(link)
     elif action == "verify":
         src = str(form.get("source_url", "")).strip()
         if not is_http_url(src):
@@ -196,17 +292,22 @@ async def contact_update(cid: int, request: Request, db: Session = Depends(get_d
     elif action == "dnc":
         c.do_not_contact = True
         c.dnc_reason = str(form.get("dnc_reason", "")).strip()[:300] or "Marked by you"
+        c.relationship_status = "Do Not Contact"
         audit(db, "contact.dnc", "contact", c.id, actor=actor)
     elif action == "undnc":
         c.do_not_contact = False
+        if c.relationship_status == "Do Not Contact":
+            c.relationship_status = "Not Contacted"
         c.dnc_reason = ""
         audit(db, "contact.dnc_removed", "contact", c.id, actor=actor)
     elif action == "invalid":
         c.invalid = not c.invalid
     elif action == "clear_bounce":
         c.hard_bounced = False
+    elif action == "mx" and not c.email:
+        flash(request, "This contact has no email address to check.", "warning")
     elif action == "mx":
-        c.mx_status = eu.mx_check(c.email)
+        c.mx_status = eu.mx_check(c.email or "")
         msg = {
             "mx_found": "Domain has mail servers (this does not prove the mailbox exists).",
             "no_mx": "Domain publishes no mail servers — the address is likely undeliverable.",
@@ -216,7 +317,7 @@ async def contact_update(cid: int, request: Request, db: Session = Depends(get_d
     db.commit()
     if action != "mx":
         flash(request, "Contact updated.", "success")
-    return redirect(f"/contacts/{c.id}")
+    return redirect(safe_back(form.get("back"), f"/contacts/{c.id}"), request)
 
 
 @router.post("/contacts/{cid}/delete")

@@ -12,8 +12,8 @@ from sqlalchemy.orm import Session
 from app.config import get_settings
 from app.db import SessionLocal, get_db, utcnow
 from app.deps import client_ip, csrf_protect, flash, form_int, is_htmx, redirect, render, require_user, safe_back
-from app.models import JOB_STATUSES, Application, JobPosting, JobSource
-from app.services.common import add_event, audit, get_profile, local_today
+from app.models import JOB_STATUSES, Application, Contact, JobPosting, JobSource
+from app.services.common import add_event, audit, get_profile, local_today, set_stage
 from app.services.discovery import leads_today, run_all, upsert_job
 from app.services.drafts import DraftError, application_for_job, contact_from_job, create_draft, default_template
 from app.services.normalize import is_http_url
@@ -167,8 +167,22 @@ def job_detail(job_id: int, request: Request, db: Session = Depends(get_db)) -> 
         request,
         db,
         "jobs/detail.html",
-        {"job": job, "app": app, "rec": rec, "duplicate_of": duplicate_of, "today": local_today(), "nav": "jobs"},
+        {
+            "job": job,
+            "app": app,
+            "rec": rec,
+            "duplicate_of": duplicate_of,
+            "today": local_today(),
+            "job_contacts": _job_contacts(db, job),
+            "nav": "jobs",
+        },
     )
+
+
+def _job_contacts(db: Session, job: JobPosting) -> list[Contact]:
+    from app.models import ContactJob
+
+    return list(db.scalars(select(Contact).join(ContactJob, ContactJob.contact_id == Contact.id).where(ContactJob.job_id == job.id)).all())
 
 
 @router.post("/jobs/{job_id}/status")
@@ -222,7 +236,9 @@ async def job_applied(job_id: int, request: Request, db: Session = Depends(get_d
         except ValueError:
             pass
     job.status = "Applied"
+    app.application_method = app.application_method or "Company website"
     add_event(db, app, "portal_applied", f"Applied on official site{' (ref ' + app.portal_reference + ')' if app.portal_reference else ''}")
+    set_stage(db, app, "Applied", "applied on the official site", only_forward=True)
     audit(db, "job.applied", "job", job.id, actor=request.state.user.username, ip=client_ip(request))
     db.commit()
     flash(request, "Marked as applied. Your application is tracked in Job Applications.", "success")

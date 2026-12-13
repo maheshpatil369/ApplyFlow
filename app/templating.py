@@ -239,6 +239,20 @@ STATUS_STYLES = {
     "not_started": "badge-slate",
     "done": "badge-green",
     "partial": "badge-amber",
+    # application stages / contact relationship statuses
+    "Interested": "badge-slate",
+    "Preparing Application": "badge-amber",
+    "Assessment": "badge-blue",
+    "Offer": "badge-green",
+    "Selected": "badge-green",
+    "Withdrawn": "badge-slate",
+    "Not Contacted": "badge-slate",
+    "Connection Requested": "badge-blue",
+    "Connected": "badge-blue",
+    "Message Sent": "badge-amber",
+    "Referral Received": "badge-green",
+    "No Response": "badge-slate",
+    "Do Not Contact": "badge-red",
 }
 
 

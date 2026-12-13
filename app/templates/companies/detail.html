@@ -106,10 +106,16 @@
     </section>
 
     <section class="card">
+      <div class="card-header"><h2>Referrals on LinkedIn</h2><a href="/referrals?company={{ c.name | urlencode }}" class="text-xs">Referral Finder</a></div>
+      <ul class="divide-y divide-slate-200/70 text-sm">{% for l in referral_links %}
+        <li class="flex items-center justify-between gap-2 px-5 py-2"><span class="min-w-0 truncate">{{ l.label }}</span><a href="{{ l.url }}" target="_blank" rel="noopener noreferrer" class="btn-ghost btn-sm shrink-0" aria-label="Open {{ l.label }} on LinkedIn in a new tab">{{ icon("external", "h-4 w-4") }}</a></li>{% endfor %}</ul>
+    </section>
+
+    <section class="card">
       <div class="card-header"><h2>HR contacts</h2><span class="text-xs text-slate-500">{{ contacts | length }}</span></div>
       <ul class="divide-y divide-slate-200/70 text-sm">{% for ct in contacts %}
-        <li class="px-5 py-2.5"><a href="/contacts/{{ ct.id }}" class="font-medium">{{ ct.email }}</a>{% if ct.name %} <span class="text-slate-500">· {{ ct.name }}</span>{% endif %}
-          <div class="mt-0.5 flex flex-wrap gap-1">{% if ct.do_not_contact %}<span class="badge-red">do not contact</span>{% endif %}{% if ct.hard_bounced %}<span class="badge-red">bounced</span>{% endif %}{% if not ct.verified %}<span class="badge-amber">no source recorded</span>{% endif %}</div></li>
+        <li class="px-5 py-2.5"><a href="/contacts/{{ ct.id }}" class="font-medium">{{ ct.email or ct.name or "LinkedIn contact" }}</a>{% if ct.name and ct.email %} <span class="text-slate-500">· {{ ct.name }}</span>{% endif %}
+          <div class="mt-0.5 flex flex-wrap gap-1"><span class="{{ ct.relationship_status | badge }}">{{ ct.relationship_status }}</span>{% if ct.do_not_contact %}<span class="badge-red">do not contact</span>{% endif %}{% if ct.hard_bounced %}<span class="badge-red">bounced</span>{% endif %}{% if ct.email and not ct.verified %}<span class="badge-amber">no source recorded</span>{% endif %}</div></li>
       {% else %}<li class="px-5 py-3 text-slate-500">No contacts yet — add them in <a href="/outreach?company_id={{ c.id }}">HR Outreach</a>.</li>{% endfor %}</ul>
     </section>
 

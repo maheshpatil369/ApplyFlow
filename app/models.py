@@ -53,6 +53,32 @@ CAMPAIGN_STATUSES = ("draft", "active", "paused", "completed", "stopped", "cance
 CAMPAIGN_SCHEDULES = ("once", "interval")
 TARGET_STATUSES = ("pending", "active", "waiting", "paused", "completed", "stopped", "cancelled")
 EXPERIENCE_LEVELS = ("fresher", "entry-level", "internship", "0-2 years")
+APPLICATION_STAGES = (
+    "Interested",
+    "Saved",
+    "Preparing Application",
+    "Applied",
+    "Assessment",
+    "Interview",
+    "Offer",
+    "Selected",
+    "Rejected",
+    "Withdrawn",
+)
+CONTACT_STATUSES = (
+    "Not Contacted",
+    "Connection Requested",
+    "Connected",
+    "Message Sent",
+    "Replied",
+    "Referral Received",
+    "No Response",
+    "Do Not Contact",
+)
+MESSAGE_KINDS = ("connection", "referral", "cold", "hr_email", "followup", "alumni")
+MESSAGE_STYLES = ("professional", "friendly", "short", "formal", "personalized")
+INTERVIEW_STATUSES = ("scheduled", "completed", "cancelled")
+QUESTION_CATEGORIES = ("technical", "hr", "project", "fresher", "company")
 
 DEFAULT_TARGET_ROLES = [
     "software developer",
@@ -254,9 +280,13 @@ class Contact(Base, TimestampMixin):
     __tablename__ = "contacts"
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(200), default="", nullable=False)
-    email: Mapped[str] = mapped_column(String(254), nullable=False, unique=True)
+    # Nullable: a contact found through a LinkedIn search may have no known email.
+    email: Mapped[str | None] = mapped_column(String(254), nullable=True, unique=True)
     company: Mapped[str] = mapped_column(String(200), default="", nullable=False)
     title: Mapped[str] = mapped_column(String(200), default="", nullable=False)
+    linkedin_url: Mapped[str] = mapped_column(String(500), default="", nullable=False)
+    relationship_status: Mapped[str] = mapped_column(String(30), default="Not Contacted", nullable=False, index=True)
+    last_contacted_at: Mapped[datetime | None] = mapped_column(DateTime)
     source_type: Mapped[str] = mapped_column(String(30), default="manual", nullable=False)
     source_url: Mapped[str] = mapped_column(String(1500), default="", nullable=False)
     discovered_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, nullable=False)
@@ -270,6 +300,17 @@ class Contact(Base, TimestampMixin):
     notes: Mapped[str] = mapped_column(Text, default="", nullable=False)
     import_batch_id: Mapped[int | None] = mapped_column(ForeignKey("import_batches.id", ondelete="SET NULL"))
     company_id: Mapped[int | None] = mapped_column(ForeignKey("companies.id", ondelete="SET NULL"), index=True)
+
+    jobs: Mapped[list[JobPosting]] = relationship(secondary="contact_jobs", order_by="JobPosting.id")
+
+
+class ContactJob(Base):
+    """Many-to-many: a contact can be relevant to several jobs (referrer, recruiter, hiring manager)."""
+
+    __tablename__ = "contact_jobs"
+    contact_id: Mapped[int] = mapped_column(ForeignKey("contacts.id", ondelete="CASCADE"), primary_key=True)
+    job_id: Mapped[int] = mapped_column(ForeignKey("job_postings.id", ondelete="CASCADE"), primary_key=True, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, nullable=False)
 
 
 # ---------------------------------------------------------------- resumes
@@ -320,6 +361,8 @@ class Application(Base, TimestampMixin):
     resume_id: Mapped[int | None] = mapped_column(ForeignKey("resumes.id", ondelete="SET NULL"))
     company: Mapped[str] = mapped_column(String(200), nullable=False)
     job_title: Mapped[str] = mapped_column(String(300), nullable=False)
+    stage: Mapped[str] = mapped_column(String(30), default="Interested", nullable=False, index=True)
+    application_method: Mapped[str] = mapped_column(String(40), default="", nullable=False)
     portal_applied_at: Mapped[date | None] = mapped_column(Date)
     portal_reference: Mapped[str] = mapped_column(String(200), default="", nullable=False)
     notes: Mapped[str] = mapped_column(Text, default="", nullable=False)
@@ -651,3 +694,52 @@ class AppRelease(Base):
     commit_message: Mapped[str] = mapped_column(String(300), default="", nullable=False)
     app_version: Mapped[str] = mapped_column(String(30), default="", nullable=False)
     deployed_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, nullable=False, index=True)
+
+
+# ---------------------------------------------------------------- outreach studio & interviews
+
+
+class OutreachMessage(Base, TimestampMixin):
+    """A LinkedIn message / email text written in the Message Studio. Never sent by ApplyFlow: the user copies
+    it and sends it themselves. ``is_template`` rows are reusable starting points saved by the user."""
+
+    __tablename__ = "outreach_messages"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    kind: Mapped[str] = mapped_column(String(20), nullable=False, index=True)
+    style: Mapped[str] = mapped_column(String(20), default="professional", nullable=False)
+    subject: Mapped[str] = mapped_column(String(300), default="", nullable=False)
+    body: Mapped[str] = mapped_column(Text, nullable=False)
+    contact_id: Mapped[int | None] = mapped_column(ForeignKey("contacts.id", ondelete="SET NULL"), index=True)
+    job_id: Mapped[int | None] = mapped_column(ForeignKey("job_postings.id", ondelete="SET NULL"), index=True)
+    company: Mapped[str] = mapped_column(String(200), default="", nullable=False)
+    recipient_name: Mapped[str] = mapped_column(String(200), default="", nullable=False)
+    is_template: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False, index=True)
+    template_name: Mapped[str] = mapped_column(String(120), default="", nullable=False)
+    sent_marked_at: Mapped[datetime | None] = mapped_column(DateTime)  # the user says they sent it themselves
+
+    contact: Mapped[Contact | None] = relationship()
+    job: Mapped[JobPosting | None] = relationship()
+
+
+class Interview(Base, TimestampMixin):
+    __tablename__ = "interviews"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    application_id: Mapped[int] = mapped_column(ForeignKey("applications.id", ondelete="CASCADE"), index=True)
+    round_name: Mapped[str] = mapped_column(String(120), default="Interview", nullable=False)
+    scheduled_at: Mapped[datetime | None] = mapped_column(DateTime, index=True)
+    mode: Mapped[str] = mapped_column(String(40), default="", nullable=False)
+    status: Mapped[str] = mapped_column(String(20), default="scheduled", nullable=False)
+    notes: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    checklist: Mapped[dict[str, bool]] = mapped_column(JSON, default=dict)
+
+    application: Mapped[Application] = relationship()
+
+
+class InterviewQuestion(Base, TimestampMixin):
+    __tablename__ = "interview_questions"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    application_id: Mapped[int | None] = mapped_column(ForeignKey("applications.id", ondelete="CASCADE"), index=True)
+    category: Mapped[str] = mapped_column(String(20), nullable=False)
+    question: Mapped[str] = mapped_column(Text, nullable=False)
+    answer: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    origin: Mapped[str] = mapped_column(String(20), default="generated", nullable=False)  # generated|manual

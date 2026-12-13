@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% from "macros.html" import icon, empty %}
+{% block title %}Company directory{% endblock %}
+{% block crumbs %}<a href="/sources">Sources</a> / Company directory{% endblock %}
+{% block content %}
+<div class="mb-5 flex flex-wrap items-end justify-between gap-3">
+  <div><h1>Company directory</h1>
+    <p class="mt-1 text-sm text-slate-500">{{ rows | length }} companies with known job boards (shared with the Job Alert script's <code>companies.json</code>). Watching a company adds its job board as a source; companies without a readable board still get a careers link and referral searches.</p></div>
+  <form method="get" action="/sources/directory" class="flex gap-2" role="search">
+    <label for="dq" class="sr-only">Search companies</label>
+    <input id="dq" class="input" name="q" value="{{ q }}" placeholder="Search e.g. NVIDIA, Stripe">
+    <button class="btn-secondary">{{ icon("search", "h-4 w-4") }} Search</button>
+  </form>
+</div>
+{% if rows %}
+<form method="post" action="/sources/directory" class="card">
+  <input type="hidden" name="csrf_token" value="{{ csrf }}"><input type="hidden" name="q" value="{{ q }}">
+  <div class="card-header"><h2>Pick companies to watch</h2><button class="btn-primary btn-sm">{{ icon("plus", "h-4 w-4") }} Watch selected</button></div>
+  <div class="table-wrap"><table class="table">
+    <thead><tr><th class="w-10"><span class="sr-only">Select</span></th><th>Company</th><th>Job board</th><th class="hidden md:table-cell">Careers site</th></tr></thead>
+    <tbody class="divide-y divide-slate-100">{% for r in rows %}
+      <tr>
+        <td>{% if r.watched %}<span class="badge-green" title="Already watched">{{ icon("check", "h-3.5 w-3.5") }}</span>{% else %}<input class="check" type="checkbox" name="name" value="{{ r.c.name }}" aria-label="Watch {{ r.c.name }}">{% endif %}</td>
+        <td><span class="font-medium text-slate-900">{{ r.c.name }}</span>{% if r.c.aliases %}<div class="text-xs text-slate-500">{{ r.c.aliases[:4] | join(", ") }}</div>{% endif %}</td>
+        <td>{% for p in r.platforms %}<span class="badge-blue mr-1">{{ p }}</span>{% else %}<span class="badge-slate" title="This careers site can't be read automatically yet">Link + referrals only</span>{% endfor %}</td>
+        <td class="hidden md:table-cell">{% if r.c.careers_url %}<a href="{{ r.c.careers_url }}" target="_blank" rel="noopener noreferrer" class="text-xs">{{ icon("external", "mr-0.5 inline h-3.5 w-3.5") }}Open</a>{% endif %}</td>
+      </tr>{% endfor %}
+    </tbody></table></div>
+</form>
+{% else %}{{ empty("No company found", "Try another spelling, or paste one job link from the company's careers site on the Sources page.", "/sources", "Back to sources", "building") }}{% endif %}
+{% endblock %}

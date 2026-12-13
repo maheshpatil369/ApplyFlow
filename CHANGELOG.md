@@ -2,7 +2,28 @@
 
 ## Unreleased
 
-### Added
+### Added — Job Alert merged into ApplyFlow
+- **New job sources** ported from Job Alert: Workday (NVIDIA, Salesforce, Adobe, Intel, Walmart…), Oracle Recruiting
+  (JPMorgan Chase, Oracle, Texas Instruments…), amazon.jobs and Google Careers — robots.txt enforced, Workday ≥ 4 s apart.
+- **Company directory** (~145 companies, shared `companies.json`) and **add from any job link** on the Sources page.
+- **Referral Finder**: LinkedIn people searches (alumni, same role, leads, recruiters, HR) per company/job; save people
+  with LinkedIn URL, designation, related jobs, notes and a relationship status.
+- **Message Studio**: connection notes, referral requests, cold messages, HR emails, follow-ups and alumni messages in
+  five styles from your real data; edit, copy, regenerate, counters, history, templates. Never sends anything.
+- **Application stages** (10), Kanban board, calendar/agenda, application method / resume / contact per application.
+- **Interview Prep**: rounds, checklist, generated practice questions, saved answers.
+- Dashboard: matching jobs, interviews, referrals requested/responded, success rate, overdue follow-ups, quick actions.
+- Global copy buttons (`data-copy`) with toast feedback; button-level confirmation dialogs.
+- Migration `0005` (backfills stages and contact statuses from existing data).
+
+### Changed
+- Sidebar regrouped: Find work · Network · Track · Email · Insights.
+- Contacts can be saved with only a LinkedIn URL; such contacts cannot be emailed until an address is added.
+
+### Fixed
+- The adapter registry could be left incomplete if an adapter module was imported before the registry was first used.
+
+### Added (earlier, unreleased)
 - **Smart Email** (top bar): type a company website, careers link or a rough message ("email hr@acme.com about the
   backend role, I built …"). ApplyFlow reads their homepage, careers page and job board, picks the opening that fits
   you, compares their stack with your profile and resume skills, and writes a short, casual email from your real data

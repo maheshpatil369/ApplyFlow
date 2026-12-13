@@ -34,6 +34,7 @@ from app.services.company_research import (
     research_company,
 )
 from app.services.matching import match_job, rank
+from app.services.referrals import referral_links
 from app.services.resumes import all_resumes
 
 router = APIRouter(dependencies=[Depends(require_user), Depends(csrf_protect)])
@@ -224,6 +225,7 @@ def company_detail(cid: int, request: Request, db: Session = Depends(get_db)) ->
             "resumes_used": sorted(resumes_used),
             "statuses": COMPANY_STATUSES,
             "ats_labels": ATS_LABELS,
+            "referral_links": referral_links(company.name, "", get_profile(db)),
             "supported_ats": SUPPORTED_ATS,
             "nav": "companies",
         },

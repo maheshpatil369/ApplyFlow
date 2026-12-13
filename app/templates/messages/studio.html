@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% from "macros.html" import icon, empty, copy_btn %}
+{% block title %}Message Studio{% endblock %}
+{% block crumbs %}Message Studio{% endblock %}
+{% block content %}
+{% set base_q = "kind=" ~ kind ~ "&style=" ~ style ~ ("&contact_id=" ~ contact.id if contact else "") ~ ("&job_id=" ~ job.id if job else "") ~ ("&resume_id=" ~ resume.id if resume else "") ~ "&company=" ~ (q.company | urlencode) ~ "&job_title=" ~ (q.job_title | urlencode) ~ "&recipient=" ~ (q.recipient | urlencode) ~ "&recipient_title=" ~ (q.recipient_title | urlencode) %}
+<div class="mb-5"><h1>Message Studio</h1>
+  <p class="mt-1 text-sm text-slate-500">Write LinkedIn connection notes, referral requests, cold messages, HR emails, follow-ups and alumni messages from your own profile, resume and saved job details. Nothing is invented and nothing is sent: review the text, copy it, and send it yourself.</p></div>
+
+<div class="grid gap-6 xl:grid-cols-3">
+  <form method="get" action="/messages" class="card card-body space-y-3 self-start">
+    <h2>{{ icon("sparkle", "mr-1 inline h-5 w-5") }} Generate</h2>
+    <fieldset><legend class="label">Message type</legend>
+      <div class="grid grid-cols-2 gap-1.5">{% for k, label in kinds.items() %}
+        <label class="flex items-center gap-2 rounded-md border border-slate-200 px-2 py-1.5 text-xs"><input class="check h-3.5 w-3.5" type="radio" name="kind" value="{{ k }}" {% if k == kind %}checked{% endif %}> {{ label }}</label>{% endfor %}</div></fieldset>
+    <div><label class="label" for="m-style">Style</label><select class="select" id="m-style" name="style">{% for k, label in styles.items() %}<option value="{{ k }}" {% if k == style %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+    <div><label class="label" for="m-contact">Recipient (saved contact)</label><select class="select" id="m-contact" name="contact_id"><option value="">— Type below instead —</option>{% for c in contacts %}<option value="{{ c.id }}" {% if contact and contact.id == c.id %}selected{% endif %}>{{ c.name or c.email or "LinkedIn contact" }}{% if c.company %} · {{ c.company }}{% endif %}</option>{% endfor %}</select></div>
+    {% if not contact %}<div class="grid grid-cols-2 gap-2">
+      <div><label class="label" for="m-rec">Recipient name</label><input class="input" id="m-rec" name="recipient" value="{{ q.recipient }}"></div>
+      <div><label class="label" for="m-rect">Designation</label><input class="input" id="m-rect" name="recipient_title" value="{{ q.recipient_title }}"></div></div>{% endif %}
+    <div><label class="label" for="m-job">Job</label><select class="select" id="m-job" name="job_id"><option value="">— Type below instead —</option>{% for j in jobs %}<option value="{{ j.id }}" {% if job and job.id == j.id %}selected{% endif %}>{{ j.title }} · {{ j.company }}</option>{% endfor %}</select></div>
+    {% if not job %}<div class="grid grid-cols-2 gap-2">
+      <div><label class="label" for="m-co">Company</label><input class="input" id="m-co" name="company" value="{{ q.company }}"></div>
+      <div><label class="label" for="m-jt">Job title</label><input class="input" id="m-jt" name="job_title" value="{{ q.job_title }}"></div></div>{% endif %}
+    <div><label class="label" for="m-res">Resume (skills &amp; projects)</label><select class="select" id="m-res" name="resume_id"><option value="">Profile skills only</option>{% for r in resumes %}<option value="{{ r.id }}" {% if resume and resume.id == r.id %}selected{% endif %}>{{ r.label }}</option>{% endfor %}</select>
+      {% if job and resume %}<p class="help">Best match for this job is pre-selected.</p>{% endif %}</div>
+    <button class="btn-primary w-full">{{ icon("sparkle", "h-4 w-4") }} Generate</button>
+  </form>
+
+  <div class="space-y-6 xl:col-span-2">
+    <form method="post" action="/messages" class="card">
+      <input type="hidden" name="csrf_token" value="{{ csrf }}"><input type="hidden" name="kind" value="{{ kind }}"><input type="hidden" name="style" value="{{ style }}">
+      {% if contact %}<input type="hidden" name="contact_id" value="{{ contact.id }}">{% endif %}{% if job %}<input type="hidden" name="job_id" value="{{ job.id }}">{% endif %}
+      <input type="hidden" name="company" value="{{ facts.company }}"><input type="hidden" name="recipient" value="{{ facts.recipient }}">
+      <div class="card-header flex-wrap gap-2">
+        <h2>{{ kinds[kind] }} <span class="text-sm font-normal text-slate-500">· {{ styles[style] }}{% if source != "generated" %} · loaded from {{ source }}{% endif %}</span></h2>
+        <div class="flex flex-wrap gap-1">
+          {% if contact and contact.linkedin_url %}<a href="{{ contact.linkedin_url }}" target="_blank" rel="noopener noreferrer" class="btn-ghost btn-sm">{{ icon("external", "h-4 w-4") }} Recipient's LinkedIn</a>{% endif %}
+          {% if job %}<a href="/jobs/{{ job.id }}/open" target="_blank" rel="noopener noreferrer" class="btn-ghost btn-sm">{{ icon("external", "h-4 w-4") }} Open job</a>{% endif %}
+        </div>
+      </div>
+      <div class="card-body space-y-3">
+        {% if missing %}<div class="alert-warning text-sm">{{ icon("alert", "h-4 w-4 shrink-0") }}<span>Not known yet, so left out of the message: <strong>{{ missing | join(", ") }}</strong>. {% if "your name" in missing %}Add your name in <a href="/settings#profile">Settings → Profile</a>.{% endif %}</span></div>{% endif %}
+        {% if kind in ("hr_email", "followup", "referral") %}<div><label class="label" for="m-subject">Subject (for email)</label><div class="flex gap-1"><input class="input" id="m-subject" name="subject" value="{{ subject }}">{{ copy_btn(target="#m-subject", label="Copy subject") }}</div></div>{% endif %}
+        <div><label class="label" for="m-body">Message — edit freely</label>
+          <textarea class="textarea font-mono text-sm" id="m-body" name="body" rows="{{ 5 if kind == 'connection' else 14 }}" data-counter="#m-count" {% if limit %}data-limit="{{ limit }}"{% endif %}>{{ body }}</textarea>
+          <p id="m-count" class="help tabular-nums" aria-live="polite"></p>
+          {% if limit %}<p class="help">LinkedIn allows up to {{ limit }} characters in a connection note (some free accounts only 200).</p>{% endif %}</div>
+        <div class="flex flex-wrap gap-2">
+          <button type="button" class="btn-primary" data-copy-target="#m-body" data-copy-label="Message copied">{{ icon("copy", "h-4 w-4") }} Copy message</button>
+          <a class="btn-secondary" href="/messages?{{ base_q }}&variant={{ variant + 1 }}">{{ icon("refresh", "h-4 w-4") }} Regenerate</a>
+          <button type="button" class="btn-ghost" data-clear-target="#m-body">{{ icon("x", "h-4 w-4") }} Clear</button>
+          <span class="flex-1"></span>
+          <button class="btn-secondary" name="action" value="save">Save to history</button>
+          <button class="btn-secondary" name="action" value="sent" title="Saves the message and updates the contact's status">{{ icon("check", "h-4 w-4") }} I sent this</button>
+        </div>
+        <details class="rounded-lg border border-slate-200 p-3 text-sm"><summary class="cursor-pointer font-medium">Save as template</summary>
+          <div class="mt-2 flex gap-2"><label class="sr-only" for="m-tname">Template name</label><input class="input" id="m-tname" name="template_name" placeholder="e.g. Alumni referral – short"><button class="btn-secondary" name="action" value="template">Save template</button></div></details>
+        {% if kind in ("hr_email", "followup") %}<p class="help">To send this by email with Gmail (draft first, approval required), use <a href="/studio">Email Studio</a>.</p>{% endif %}
+      </div>
+    </form>
+
+    <div class="grid gap-6 lg:grid-cols-2">
+      <section class="card"><div class="card-header"><h2>Templates</h2></div>
+        <ul class="divide-y divide-slate-100 text-sm">{% for t in templates %}
+          <li class="flex items-center justify-between gap-2 px-5 py-2"><a href="/messages?{{ base_q }}&template_id={{ t.id }}" class="min-w-0 truncate">{{ t.template_name }} <span class="text-xs text-slate-500">· {{ kinds.get(t.kind, t.kind) }}</span></a>
+            <form method="post" action="/messages/{{ t.id }}/delete" data-confirm="Delete template '{{ t.template_name }}'?"><input type="hidden" name="csrf_token" value="{{ csrf }}"><button class="btn-ghost btn-sm" aria-label="Delete template {{ t.template_name }}">{{ icon("trash", "h-4 w-4") }}</button></form></li>
+        {% else %}<li class="px-5 py-3 text-slate-500">No templates yet.</li>{% endfor %}</ul></section>
+      <section class="card"><div class="card-header"><h2>History</h2></div>
+        <ul class="max-h-96 divide-y divide-slate-100 overflow-y-auto text-sm">{% for m in history %}
+          <li class="px-5 py-2"><div class="flex items-center justify-between gap-2"><a href="/messages?kind={{ m.kind }}&message_id={{ m.id }}{% if m.contact_id %}&contact_id={{ m.contact_id }}{% endif %}{% if m.job_id %}&job_id={{ m.job_id }}{% endif %}" class="min-w-0 truncate">{{ kinds.get(m.kind, m.kind) }}{% if m.recipient_name %} → {{ m.recipient_name }}{% endif %}</a>
+            <span class="flex shrink-0 items-center gap-1">{% if m.sent_marked_at %}<span class="badge-green">Sent</span>{% endif %}{{ copy_btn(m.body, label="Copy message") }}</span></div>
+            <p class="text-xs text-slate-500">{{ m.company }} · {{ m.created_at | ago }}</p></li>
+        {% else %}<li class="px-5 py-3 text-slate-500">Saved messages appear here.</li>{% endfor %}</ul></section>
+    </div>
+  </div>
+</div>
+{% endblock %}

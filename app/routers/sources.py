@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from urllib.parse import quote
+
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
 from fastapi.responses import Response
 from sqlalchemy import select
@@ -52,10 +54,21 @@ async def source_create(request: Request, db: Session = Depends(get_db)) -> Resp
         for e in errors:
             flash(request, e, "error")
         return redirect(f"/sources/new?type={adapter.adapter_type}")
+    name = str(form.get("name", "")).strip()
+    src = _create_source(db, adapter.adapter_type, config, name, request.state.user.username)
+    if src is None:
+        flash(request, "That source already exists.", "warning")
+        return redirect("/sources")
+    flash(request, f"Source '{src.name}' added. Use 'Run now' to test it.", "success")
+    return redirect(f"/sources/{src.id}")
+
+
+def _create_source(db: Session, adapter_type: str, config: dict, name: str, actor: str) -> JobSource | None:
+    """Create and commit a JobSource; ``None`` when the same adapter+URL already exists."""
+    adapter = get_adapter(adapter_type)
     url = adapter.build_url(config)
-    name = str(form.get("name", "")).strip() or config.get("company_name") or url
     src = JobSource(
-        name=name[:200],
+        name=(name or config.get("company_name") or url)[:200],
         adapter_type=adapter.adapter_type,
         source_url=url[:1000],
         config=config,
@@ -68,11 +81,102 @@ async def source_create(request: Request, db: Session = Depends(get_db)) -> Resp
         db.commit()
     except IntegrityError:
         db.rollback()
-        flash(request, "That source already exists.", "warning")
-        return redirect("/sources")
-    audit(db, "source.created", "source", src.id, actor=request.state.user.username, adapter=adapter.adapter_type)
+        return None
+    audit(db, "source.created", "source", src.id, actor=actor, adapter=adapter.adapter_type)
     db.commit()
-    flash(request, f"Source '{src.name}' added. Use 'Run now' to test it.", "success")
+    return src
+
+
+def ensure_company(db: Session, name: str, careers_url: str = "") -> None:
+    from app.services.company_research import find_or_create_company
+
+    company = find_or_create_company(db, name, None)
+    if careers_url and not company.careers_url:
+        company.careers_url = careers_url[:1500]
+
+
+@router.get("/sources/directory")
+def source_directory(request: Request, q: str = "", db: Session = Depends(get_db)) -> Response:
+    from app.sources.detect import search_directory
+
+    watched = {(s.adapter_type, s.source_url) for s in db.scalars(select(JobSource)).all()}
+    rows = []
+    for c in search_directory(q[:100]):
+        srcs = c.sources()
+        is_watched = bool(srcs) and all((t, get_adapter(t).build_url(cfg)) in watched for t, cfg in srcs)
+        rows.append({"c": c, "platforms": sorted({t for t, _ in srcs}), "watched": is_watched})
+    return render(request, db, "sources/directory.html", {"rows": rows, "q": q, "nav": "sources"})
+
+
+@router.post("/sources/directory")
+async def source_directory_add(request: Request, db: Session = Depends(get_db)) -> Response:
+    """Watch one or more directory companies (one JobSource per job board)."""
+    from app.sources.detect import find_in_directory
+
+    form = await request.form()
+    names = [str(n) for n in form.getlist("name")][:50]
+    added, skipped, unreadable = 0, 0, []
+    for n in names:
+        c = find_in_directory(n)
+        if c is None:
+            continue
+        ensure_company(db, c.name, careers_url=c.careers_url)
+        if not c.sources():
+            unreadable.append(c.name)
+            continue
+        for t, cfg in c.sources():
+            if _create_source(
+                db, t, cfg, c.name if len(c.urls) == 1 else f"{c.name} ({cfg.get('careers_url', t)})", request.state.user.username
+            ):
+                added += 1
+            else:
+                skipped += 1
+    db.commit()
+    if added:
+        flash(
+            request,
+            f"Watching {added} new job board{'s' if added != 1 else ''}. They run with the next discovery, or use Run now.",
+            "success",
+        )
+    if skipped:
+        flash(request, f"{skipped} job board{'s were' if skipped != 1 else ' was'} already watched.", "info")
+    if unreadable:
+        flash(
+            request,
+            f"No readable job board for {', '.join(unreadable)}; the company was added so you still get "
+            "its careers link and referral searches.",
+            "warning",
+        )
+    q = str(form.get("q") or "")[:100]
+    return redirect("/sources/directory" + (f"?q={quote(q)}" if q else ""), request)
+
+
+@router.post("/sources/from-link")
+async def source_from_link(request: Request, db: Session = Depends(get_db)) -> Response:
+    """Paste any job / careers link; the job board behind it is detected (Job Alert's ``add --url``)."""
+    from app.sources.detect import detect_source
+
+    form = await request.form()
+    url = str(form.get("url", "")).strip()[:1000]
+    company = str(form.get("company_name", "")).strip()[:200]
+    try:
+        adapter_type, config = detect_source(url, company)
+    except ValueError as exc:
+        flash(request, str(exc), "error")
+        return redirect("/sources")
+    errors = get_adapter(adapter_type).validate_config(config)
+    if errors:
+        for e in errors:
+            flash(request, e, "error")
+        return redirect("/sources")
+    if company:
+        ensure_company(db, company, careers_url=url)
+        db.commit()
+    src = _create_source(db, adapter_type, config, company, request.state.user.username)
+    if src is None:
+        flash(request, "That job board is already watched.", "info")
+        return redirect("/sources")
+    flash(request, f"Detected a {get_adapter(adapter_type).label} job board. Source '{src.name}' added; use Run now to test it.", "success")
     return redirect(f"/sources/{src.id}")
 
 

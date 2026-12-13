@@ -29,28 +29,33 @@
 <a href="#main" class="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-lg focus:bg-surface focus:px-3 focus:py-2 focus:shadow-pop">Skip to content</a>
 {% if user %}
 {% set sections = [
-  ("Workspace", [
+  ("Find work", [
     ("overview", "/", "Dashboard", "home"),
-    ("jobs", "/jobs", "Job Discovery", "search"),
-    ("companies", "/companies", "Company Research", "building"),
-    ("outreach", "/outreach", "HR Outreach", "target"),
+    ("jobs", "/jobs", "Find Jobs", "search"),
+    ("sources", "/sources", "Job Alerts & Sources", "rss"),
+    ("companies", "/companies", "Companies", "building"),
+  ]),
+  ("Network", [
+    ("referrals", "/referrals", "Referral Finder", "users"),
+    ("messages", "/messages", "Message Studio", "sparkle"),
+    ("contacts", "/contacts", "Contacts", "link"),
+  ]),
+  ("Track", [
+    ("applications", "/applications", "Applications", "briefcase"),
+    ("followups", "/followups", "Follow-ups", "clock"),
+    ("interviews", "/interviews", "Interview Prep", "mic"),
+    ("resumes", "/resumes", "Resumes", "doc"),
   ]),
   ("Email", [
     ("studio", "/studio", "Email Studio", "pen"),
+    ("outreach", "/outreach", "HR Outreach", "target"),
     ("campaigns", "/campaigns", "Campaign Automation", "repeat"),
     ("tracking", "/tracking", "Email Tracking", "activity"),
-    ("followups", "/followups", "Follow-ups", "clock"),
-  ]),
-  ("Records", [
-    ("applications", "/applications", "Applications", "briefcase"),
-    ("resumes", "/resumes", "Resumes", "doc"),
-    ("sources", "/sources", "Sources", "rss"),
-    ("settings", "/settings", "Settings & Security", "cog"),
-  ]),
-  ("More", [
-    ("contacts", "/contacts", "Contacts & Import", "users"),
     ("queue", "/queue", "Sending Queue", "send"),
+  ]),
+  ("Insights", [
     ("analytics", "/analytics", "Analytics", "chart"),
+    ("settings", "/settings", "Settings & Security", "cog"),
   ]),
 ] %}
 <div id="sidebar-backdrop" class="fixed inset-0 z-30 hidden bg-black/50 lg:hidden"></div>

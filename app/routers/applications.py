@@ -11,8 +11,8 @@ from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.deps import csrf_protect, flash, form_int, redirect, render, require_user, safe_back
-from app.models import EMAIL_STATUSES, Application, Contact, EmailDraft, EmailSendEvent, EmailTemplate, InboundMessage
-from app.services.common import add_event, get_profile
+from app.models import APPLICATION_STAGES, EMAIL_STATUSES, Application, Contact, EmailDraft, EmailSendEvent, EmailTemplate, InboundMessage
+from app.services.common import add_event, get_profile, local_today, set_stage
 from app.services.drafts import DraftError, check_draft, create_draft, default_template, live_sent_today
 from app.services.followups import FollowUpError, set_followup_status
 
@@ -20,17 +20,99 @@ router = APIRouter(dependencies=[Depends(require_user), Depends(csrf_protect)])
 
 
 @router.get("/applications")
-def app_list(request: Request, q: str = "", status: str = "", db: Session = Depends(get_db)) -> Response:
+def app_list(request: Request, q: str = "", status: str = "", stage: str = "", db: Session = Depends(get_db)) -> Response:
     stmt = select(Application)
     if q:
         like = f"%{q[:100]}%"
         stmt = stmt.where(or_(Application.company.ilike(like), Application.job_title.ilike(like)))
     if status in EMAIL_STATUSES:
         stmt = stmt.where(Application.email_status == status)
+    if stage in APPLICATION_STAGES:
+        stmt = stmt.where(Application.stage == stage)
     apps = db.scalars(stmt.order_by(Application.updated_at.desc()).limit(300)).all()
     return render(
-        request, db, "applications/list.html", {"apps": apps, "q": q, "status": status, "statuses": EMAIL_STATUSES, "nav": "applications"}
+        request,
+        db,
+        "applications/list.html",
+        {
+            "apps": apps,
+            "q": q,
+            "status": status,
+            "stage": stage,
+            "stages": APPLICATION_STAGES,
+            "statuses": EMAIL_STATUSES,
+            "nav": "applications",
+        },
     )
+
+
+@router.get("/applications/board")
+def app_board(request: Request, q: str = "", db: Session = Depends(get_db)) -> Response:
+    """Kanban board: one column per stage."""
+    stmt = select(Application)
+    if q:
+        like = f"%{q[:100]}%"
+        stmt = stmt.where(or_(Application.company.ilike(like), Application.job_title.ilike(like)))
+    columns: dict[str, list[Application]] = {s: [] for s in APPLICATION_STAGES}
+    for a in db.scalars(stmt.order_by(Application.updated_at.desc()).limit(1000)).all():
+        columns.setdefault(a.stage, []).append(a)
+    return render(request, db, "applications/board.html", {"columns": columns, "stages": APPLICATION_STAGES, "q": q, "nav": "applications"})
+
+
+@router.get("/applications/calendar")
+def app_calendar(request: Request, db: Session = Depends(get_db)) -> Response:
+    """Agenda of dated events: interviews, follow-ups due and applications submitted (past 14 / next 45 days)."""
+    from datetime import timedelta
+
+    from app.models import Interview
+    from app.services.common import local_date_of
+
+    today = local_today()
+    start, end = today - timedelta(days=14), today + timedelta(days=45)
+    days: dict[date, list[dict[str, object]]] = {}
+    for iv in db.scalars(select(Interview).where(Interview.scheduled_at.is_not(None), Interview.status != "cancelled")).all():
+        if iv.scheduled_at is None:
+            continue
+        d = local_date_of(iv.scheduled_at)
+        if start <= d <= end:
+            days.setdefault(d, []).append(
+                {
+                    "kind": "Interview",
+                    "at": iv.scheduled_at,
+                    "title": f"{iv.round_name}: {iv.application.job_title}",
+                    "company": iv.application.company,
+                    "href": f"/interviews/{iv.application_id}",
+                }
+            )
+    for a in db.scalars(select(Application).where(Application.next_followup_on.between(start, end))).all():
+        if a.next_followup_on is None:
+            continue
+        days.setdefault(a.next_followup_on, []).append(
+            {"kind": "Follow-up", "at": None, "title": a.job_title, "company": a.company, "href": f"/applications/{a.id}"}
+        )
+    for a in db.scalars(select(Application).where(Application.portal_applied_at.between(start, end))).all():
+        if a.portal_applied_at is None:
+            continue
+        days.setdefault(a.portal_applied_at, []).append(
+            {"kind": "Applied", "at": None, "title": a.job_title, "company": a.company, "href": f"/applications/{a.id}"}
+        )
+    agenda = sorted(days.items())
+    return render(request, db, "applications/calendar.html", {"agenda": agenda, "today": today, "nav": "applications"})
+
+
+@router.post("/applications/{app_id}/stage")
+async def app_stage(app_id: int, request: Request, db: Session = Depends(get_db)) -> Response:
+    app = _app(db, app_id)
+    form = await request.form()
+    stage = str(form.get("stage", ""))
+    if stage not in APPLICATION_STAGES:
+        raise HTTPException(400, "Unknown stage")
+    if set_stage(db, app, stage, "changed by you"):
+        if stage == "Applied" and app.portal_applied_at is None and app.sent_at is None:
+            app.portal_applied_at = local_today()
+        db.commit()
+        flash(request, f"Moved to {stage}.", "success")
+    return redirect(safe_back(form.get("back"), f"/applications/{app.id}"), request)
 
 
 @router.get("/applications/new")
@@ -94,8 +176,27 @@ def app_detail(app_id: int, request: Request, db: Session = Depends(get_db)) -> 
     drafts = db.scalars(select(EmailDraft).where(EmailDraft.application_id == app.id).order_by(EmailDraft.created_at)).all()
     sends = db.scalars(select(EmailSendEvent).where(EmailSendEvent.application_id == app.id).order_by(EmailSendEvent.created_at)).all()
     inbound = db.scalars(select(InboundMessage).where(InboundMessage.application_id == app.id).order_by(InboundMessage.received_at)).all()
+    from app.models import Interview, Resume
+
+    interviews = db.scalars(select(Interview).where(Interview.application_id == app.id).order_by(Interview.scheduled_at)).all()
+    resumes = db.scalars(select(Resume).order_by(Resume.label)).all()
+    contacts = db.scalars(select(Contact).where(Contact.do_not_contact.is_(False)).order_by(Contact.company, Contact.name).limit(300)).all()
     return render(
-        request, db, "applications/detail.html", {"app": app, "drafts": drafts, "sends": sends, "inbound": inbound, "nav": "applications"}
+        request,
+        db,
+        "applications/detail.html",
+        {
+            "app": app,
+            "drafts": drafts,
+            "sends": sends,
+            "inbound": inbound,
+            "interviews": interviews,
+            "stages": APPLICATION_STAGES,
+            "resumes": resumes,
+            "contacts": contacts,
+            "methods": ("Company website", "Email", "Referral", "Job portal", "Campus / college", "Recruiter", "Other"),
+            "nav": "applications",
+        },
     )
 
 
@@ -111,6 +212,16 @@ async def app_update(app_id: int, request: Request, db: Session = Depends(get_db
             flash(request, f"Invalid date for {field.replace('_', ' ')}.", "error")
     app.portal_reference = str(form.get("portal_reference", "")).strip()[:200]
     app.notes = str(form.get("notes", "")).strip()[:5000]
+    if "application_method" in form:
+        app.application_method = str(form.get("application_method", "")).strip()[:40]
+    rid = form_int(form, "resume_id")
+    if "resume_id" in form:
+        from app.models import Resume
+
+        app.resume_id = rid if rid and db.get(Resume, rid) is not None else None
+    cid = form_int(form, "contact_id")
+    if "contact_id" in form and app.sent_at is None:  # the recipient of a sent email stays as recorded
+        app.contact_id = cid if cid and db.get(Contact, cid) is not None else None
     add_event(db, app, "updated", "Application details edited")
     db.commit()
     flash(request, "Saved.", "success")

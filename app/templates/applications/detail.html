@@ -4,9 +4,14 @@
 {% block crumbs %}<a href="/applications">Job Applications</a> / {{ app.company }}{% endblock %}
 {% block content %}
 <div class="mb-5 flex flex-wrap items-start justify-between gap-3">
-  <div><span class="{{ app.email_status | badge }}">{{ app.email_status if app.email_status != 'None' else 'No email' }}</span>
+  <div><span class="{{ app.stage | badge }}">{{ app.stage }}</span> <span class="{{ app.email_status | badge }}">{{ app.email_status if app.email_status != 'None' else 'No email' }}</span>
     <h1 class="mt-2">{{ app.job_title }}</h1><p class="text-sm text-slate-600">{{ app.company }}{% if app.job %} · <a href="/jobs/{{ app.job.id }}">job posting</a>{% endif %}</p></div>
   <div class="flex flex-wrap gap-2">
+    <form method="post" action="/applications/{{ app.id }}/stage" class="flex gap-1"><input type="hidden" name="csrf_token" value="{{ csrf }}">
+      <label class="sr-only" for="stage-sel">Stage</label><select class="select py-1.5 text-sm" id="stage-sel" name="stage">{% for s in stages %}<option {% if s == app.stage %}selected{% endif %}>{{ s }}</option>{% endfor %}</select><button class="btn-primary btn-sm">Set stage</button></form>
+    <a href="/interviews/{{ app.id }}" class="btn-secondary btn-sm">{{ icon("mic", "h-4 w-4") }} Interview prep{% if interviews %} ({{ interviews | length }}){% endif %}</a>
+    <a href="/referrals?{% if app.job %}job_id={{ app.job.id }}{% else %}company={{ app.company | urlencode }}&role={{ app.job_title | urlencode }}{% endif %}" class="btn-secondary btn-sm">{{ icon("users", "h-4 w-4") }} Find referrals</a>
+    {% if app.job %}<a href="/jobs/{{ app.job.id }}/open" target="_blank" rel="noopener noreferrer" class="btn-secondary btn-sm">{{ icon("external", "h-4 w-4") }} Job page</a>{% endif %}
     {% for st, label in [("no_followup", "No follow-up"), ("replied", "Mark replied"), ("closed", "Close")] %}
     <form method="post" action="/applications/{{ app.id }}/followup-status"><input type="hidden" name="csrf_token" value="{{ csrf }}"><input type="hidden" name="status" value="{{ st }}"><button class="btn-secondary btn-sm">{{ label }}</button></form>
     {% endfor %}
@@ -34,6 +39,9 @@
       <form method="post" action="/applications/{{ app.id }}" class="card-body space-y-3">
         <input type="hidden" name="csrf_token" value="{{ csrf }}">
         <div><label class="label" for="portal_applied_at">Applied on portal</label><input class="input" type="date" id="portal_applied_at" name="portal_applied_at" value="{{ app.portal_applied_at.isoformat() if app.portal_applied_at else '' }}"></div>
+        <div><label class="label" for="application_method">Application method</label><select class="select" id="application_method" name="application_method"><option value="">Not recorded</option>{% for m in methods %}<option {% if m == app.application_method %}selected{% endif %}>{{ m }}</option>{% endfor %}{% if app.application_method and app.application_method not in methods %}<option selected>{{ app.application_method }}</option>{% endif %}</select></div>
+        <div><label class="label" for="resume_id">Resume used</label><select class="select" id="resume_id" name="resume_id"><option value="">Not recorded</option>{% for r in resumes %}<option value="{{ r.id }}" {% if r.id == app.resume_id %}selected{% endif %}>{{ r.label }}</option>{% endfor %}</select></div>
+        <div><label class="label" for="contact_id">Recruiter / contact</label>{% if app.sent_at %}<input class="input" id="contact_id" value="{{ app.contact.name or app.contact.email if app.contact else '—' }}" disabled>{% else %}<select class="select" id="contact_id" name="contact_id"><option value="">None</option>{% for c in contacts %}<option value="{{ c.id }}" {% if c.id == app.contact_id %}selected{% endif %}>{{ c.name or c.email or "LinkedIn contact" }}{% if c.company %} · {{ c.company }}{% endif %}</option>{% endfor %}</select>{% endif %}</div>
         <div><label class="label" for="portal_reference">Confirmation / reference</label><input class="input" id="portal_reference" name="portal_reference" value="{{ app.portal_reference }}"></div>
         <div><label class="label" for="next_followup_on">Next follow-up date</label><input class="input" type="date" id="next_followup_on" name="next_followup_on" value="{{ app.next_followup_on.isoformat() if app.next_followup_on else '' }}"></div>
         <div><label class="label" for="notes">Notes</label><textarea class="textarea" id="notes" name="notes" rows="3">{{ app.notes }}</textarea></div>

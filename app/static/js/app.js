@@ -160,7 +160,9 @@
       e.stopImmediatePropagation();
       return;
     }
-    var msg = form.getAttribute && form.getAttribute("data-confirm");
+    // A button can carry its own confirmation (e.g. "Remove" next to "Save" in the same form).
+    var btnMsg = e.submitter && e.submitter.getAttribute && e.submitter.getAttribute("data-confirm");
+    var msg = btnMsg || (form.getAttribute && form.getAttribute("data-confirm"));
     if (msg && !window.confirm(msg)) {
       e.preventDefault();
       e.stopImmediatePropagation();
@@ -779,4 +781,70 @@
     window.addEventListener("resize", function () { if (!popup.hidden) place(); });
     window.addEventListener("scroll", function (e) { if (!popup.hidden && e.target !== popup) place(); }, true);
   });
+
+  // Global copy buttons: <button data-copy="text"> or <button data-copy-target="#element-id">.
+  // Text is copied with the Clipboard API (falling back to a hidden textarea) and confirmed with a short toast;
+  // the page never navigates.
+  function quickToast(text, ok) {
+    var stack = document.querySelector("[data-toasts]");
+    if (!stack) return;
+    var t = document.createElement("div");
+    t.className = "toast";
+    t.setAttribute("role", "status");
+    var dot = document.createElement("span"); dot.className = "toast-dot"; t.appendChild(dot);
+    var body = document.createElement("div"); body.className = "toast-body";
+    var title = document.createElement("div"); title.className = "toast-title"; title.textContent = text; body.appendChild(title);
+    t.appendChild(body);
+    t.setAttribute("data-kind", ok === false ? "error" : "success");
+    stack.appendChild(t);
+    setTimeout(function () { if (t.parentNode) t.parentNode.removeChild(t); }, 2200);
+  }
+  function copyText(text) {
+    if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(text);
+    return new Promise(function (resolve, reject) {
+      var ta = document.createElement("textarea");
+      ta.value = text; ta.setAttribute("readonly", ""); ta.style.position = "fixed"; ta.style.opacity = "0";
+      document.body.appendChild(ta); ta.select();
+      try { document.execCommand("copy") ? resolve() : reject(new Error("copy failed")); } catch (err) { reject(err); }
+      document.body.removeChild(ta);
+    });
+  }
+  document.addEventListener("click", function (e) {
+    var btn = e.target.closest && e.target.closest("[data-copy], [data-copy-target]");
+    if (!btn) return;
+    e.preventDefault();
+    var text = btn.getAttribute("data-copy");
+    if (text === null) {
+      var src = document.querySelector(btn.getAttribute("data-copy-target"));
+      text = src ? ("value" in src && src.value !== undefined ? src.value : src.textContent) : "";
+    }
+    if (!text) { quickToast("Nothing to copy", false); return; }
+    copyText(text).then(function () {
+      quickToast(btn.getAttribute("data-copy-label") || "Copied to clipboard");
+      var old = btn.getAttribute("aria-label");
+      btn.setAttribute("data-copied", "1");
+      setTimeout(function () { btn.removeAttribute("data-copied"); if (old) btn.setAttribute("aria-label", old); }, 1500);
+    }, function () { quickToast("Couldn't copy. Select the text and press Ctrl+C.", false); });
+  });
+
+  // Character / word counters for message editors: <textarea data-counter="#out" data-limit="300">.
+  function updateCounter(ta) {
+    var out = document.querySelector(ta.getAttribute("data-counter"));
+    if (!out) return;
+    var v = ta.value, limit = parseInt(ta.getAttribute("data-limit") || "0", 10);
+    var words = v.trim() ? v.trim().split(/\s+/).length : 0;
+    out.textContent = v.length + (limit ? " / " + limit : "") + " characters · " + words + " word" + (words === 1 ? "" : "s");
+    out.classList.toggle("text-red-700", !!limit && v.length > limit);
+  }
+  document.addEventListener("input", function (e) {
+    if (e.target.matches && e.target.matches("textarea[data-counter]")) updateCounter(e.target);
+  });
+  document.addEventListener("click", function (e) {
+    var btn = e.target.closest && e.target.closest("[data-clear-target]");
+    if (!btn) return;
+    e.preventDefault();
+    var ta = document.querySelector(btn.getAttribute("data-clear-target"));
+    if (ta) { ta.value = ""; ta.focus(); if (ta.matches("[data-counter]")) updateCounter(ta); }
+  });
+  onReady(function () { document.querySelectorAll("textarea[data-counter]").forEach(updateCounter); });
 })();

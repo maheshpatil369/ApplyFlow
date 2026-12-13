@@ -14,7 +14,7 @@ RUN pip install -r requirements-postgres.txt
 
 COPY app ./app
 COPY alembic ./alembic
-COPY alembic.ini pyproject.toml ./
+COPY alembic.ini pyproject.toml companies.json ./
 
 RUN mkdir -p /data && chown -R app:app /data /app
 USER app

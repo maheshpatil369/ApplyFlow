@@ -7,10 +7,11 @@
 <div class="page-head">
   <div>
     <h1>{% if profile.full_name %}Hello, {{ profile.full_name.split()[0] }}{% else %}Welcome to ApplyFlow{% endif %}</h1>
-    <p class="page-sub">Research companies, reach the right people with personalised emails, and track every reply — only what you approve is sent.</p>
+    <p class="page-sub">Discover jobs, find referrers, write personalised messages and track every application — only what you approve is ever sent.</p>
   </div>
   <div class="flex flex-wrap gap-2">
-    <a href="/outreach" class="btn-primary">{{ icon("target", "h-4 w-4") }} New HR outreach</a>
+    <a href="/jobs" class="btn-primary">{{ icon("search", "h-4 w-4") }} Find jobs</a>
+    <a href="/outreach" class="btn-secondary">{{ icon("target", "h-4 w-4") }} New HR outreach</a>
     <button type="button" class="btn-secondary" data-open-dialog="quick-send" hx-get="/quick-send" hx-target="#quick-send-body" hx-swap="innerHTML" aria-haspopup="dialog">{{ icon("send", "h-4 w-4") }} Quick Send</button>
     <form method="post" action="/jobs/discover"><input type="hidden" name="csrf_token" value="{{ csrf }}">
       <button class="btn-secondary">{{ icon("refresh", "h-4 w-4") }} Run discovery</button></form>
@@ -44,6 +45,24 @@
   <a href="/tracking?status=replied" class="stat"><div class="stat-label">Replies received</div><div class="stat-value">{{ k.replies }}</div><div class="stat-sub">detected in Gmail or marked by you</div></a>
   <a href="/applications" class="stat"><div class="stat-label">Applications submitted</div><div class="stat-value">{{ k.applied }}</div><div class="stat-sub">on official sites</div></a>
 </div>
+
+<h2 class="sr-only">Job search progress</h2>
+<div class="mt-3 grid grid-cols-2 gap-3 md:grid-cols-4">
+  <a href="/jobs?min_score=60" class="stat"><div class="stat-label">Matching my profile</div><div class="stat-value">{{ career.matching }}</div><div class="stat-sub">open jobs scoring 60+</div></a>
+  <a href="/interviews" class="stat"><div class="stat-label">Interviews scheduled</div><div class="stat-value">{{ career.interviews }}</div><div class="stat-sub">upcoming rounds</div></a>
+  <a href="/contacts?filter=Message+Sent" class="stat"><div class="stat-label">Referrals requested</div><div class="stat-value">{{ career.referrals_requested }}</div><div class="stat-sub">{{ career.referral_responses }} responded · {{ career.referrals_received }} referred</div></a>
+  <a href="/applications/board" class="stat"><div class="stat-label">Success rate</div><div class="stat-value">{{ career.success_rate ~ "%" if career.success_rate is not none else "—" }}</div><div class="stat-sub">{% if career.submitted %}interview or better, of {{ career.submitted }} submitted{% else %}no applications submitted yet{% endif %}{% if career.overdue_followups %} · {{ career.overdue_followups }} follow-up{{ '' if career.overdue_followups == 1 else 's' }} overdue{% endif %}</div></a>
+</div>
+
+<nav class="mt-4 flex flex-wrap gap-2" aria-label="Quick actions">
+  <a href="/jobs" class="btn-secondary btn-sm">{{ icon("search", "h-4 w-4") }} Find Jobs</a>
+  <a href="/messages?kind=referral" class="btn-secondary btn-sm">{{ icon("sparkle", "h-4 w-4") }} Generate Referral Message</a>
+  <a href="/messages?kind=hr_email" class="btn-secondary btn-sm">{{ icon("pen", "h-4 w-4") }} Generate Cold Email</a>
+  <a href="/resumes" class="btn-secondary btn-sm">{{ icon("upload", "h-4 w-4") }} Upload Resume</a>
+  <a href="/sources/directory" class="btn-secondary btn-sm">{{ icon("building", "h-4 w-4") }} Add Company</a>
+  <a href="/applications/new" class="btn-secondary btn-sm">{{ icon("briefcase", "h-4 w-4") }} Track Application</a>
+  <a href="/referrals" class="btn-secondary btn-sm">{{ icon("users", "h-4 w-4") }} Find Recruiters</a>
+</nav>
 
 {% if below_target and active_sources %}
 <div class="alert-info mt-4">{{ icon("alert", "h-5 w-5 shrink-0") }}<div><strong>{{ cards.new_today }} new relevant lead{{ '' if cards.new_today == 1 else 's' }} today</strong> (target {{ profile.daily_lead_target_min }}–{{ profile.daily_lead_target_max }}). ApplyFlow never invents leads — add more company boards in <a href="/sources">Sources</a> or research companies in <a href="/companies">Company Research</a>.</div></div>

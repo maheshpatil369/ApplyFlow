@@ -23,8 +23,10 @@
   <form method="post" action="/contacts/new" class="card card-body space-y-3">
     <input type="hidden" name="csrf_token" value="{{ csrf }}">
     <h2>{{ icon("plus", "mr-1 inline h-5 w-5") }} Add one contact</h2>
+    <p class="help">An email or a LinkedIn profile URL is required. Recruiters you find through the <a href="/referrals">Referral Finder</a> can be saved with just their LinkedIn URL.</p>
     <div class="grid gap-3 sm:grid-cols-2">
-      <div><label class="label" for="email">Email *</label><input class="input" id="email" name="email" type="email" required></div>
+      <div><label class="label" for="email">Email</label><input class="input" id="email" name="email" type="email"></div>
+      <div><label class="label" for="linkedin_url">LinkedIn URL</label><input class="input" id="linkedin_url" name="linkedin_url" type="url" placeholder="https://www.linkedin.com/in/…"></div>
       <div><label class="label" for="name">Name</label><input class="input" id="name" name="name"></div>
       <div><label class="label" for="company">Company</label><input class="input" id="company" name="company" autocomplete="off" data-suggest="sg-companies"></div>
       <div><label class="label" for="title">Title</label><input class="input" id="title" name="title" autocomplete="off" data-suggest="sg-contact-titles"></div>
@@ -43,15 +45,17 @@
 <section class="card mt-6">
   <div class="card-header"><h2>Contacts <span class="text-sm font-normal text-slate-500">({{ total }})</span></h2>
     <form method="get" class="flex flex-wrap gap-2"><input class="input py-1.5" name="q" value="{{ q }}" placeholder="Search" aria-label="Search contacts">
-      <select class="select py-1.5" name="filter" aria-label="Filter"><option value="">All</option><option value="unverified" {% if filter == 'unverified' %}selected{% endif %}>Unverified</option><option value="suppressed" {% if filter == 'suppressed' %}selected{% endif %}>Suppressed</option></select>
+      <select class="select py-1.5" name="filter" aria-label="Filter"><option value="">All</option><option value="unverified" {% if filter == 'unverified' %}selected{% endif %}>Unverified</option><option value="suppressed" {% if filter == 'suppressed' %}selected{% endif %}>Suppressed</option><option value="linkedin" {% if filter == 'linkedin' %}selected{% endif %}>Has LinkedIn</option>
+        <optgroup label="Status">{% for st in statuses %}<option {% if filter == st %}selected{% endif %}>{{ st }}</option>{% endfor %}</optgroup></select>
       <button class="btn-secondary btn-sm">Filter</button></form></div>
   {% if contacts %}
   <div class="table-wrap"><table class="table">
-    <thead><tr><th>Contact</th><th class="hidden md:table-cell">Company</th><th>Status</th><th class="hidden lg:table-cell">Source</th></tr></thead>
+    <thead><tr><th>Contact</th><th class="hidden md:table-cell">Company</th><th>Status</th><th class="hidden sm:table-cell">LinkedIn</th><th class="hidden lg:table-cell">Source</th></tr></thead>
     <tbody class="divide-y divide-slate-100">{% for c in contacts %}
-      <tr><td><a href="/contacts/{{ c.id }}" class="font-medium text-slate-900">{{ c.email }}</a><div class="text-xs text-slate-500">{{ c.name or "Name not listed" }}</div></td>
+      <tr><td><a href="/contacts/{{ c.id }}" class="font-medium text-slate-900">{{ c.name or c.email or "LinkedIn contact" }}</a><div class="text-xs text-slate-500">{{ c.email if c.name and c.email else (c.title or "") }}</div></td>
         <td class="hidden text-sm md:table-cell">{{ c.company | nl }}</td>
-        <td class="space-x-1">{% if c.do_not_contact %}<span class="badge-red">Do not contact</span>{% endif %}{% if c.hard_bounced %}<span class="badge-red">Bounced</span>{% endif %}{% if c.invalid %}<span class="badge-red">Invalid</span>{% endif %}{% if c.verified %}<span class="badge-green">Verified source</span>{% else %}<span class="badge-amber">Unverified</span>{% endif %}</td>
+        <td class="space-x-1"><span class="{{ c.relationship_status | badge }}">{{ c.relationship_status }}</span>{% if c.do_not_contact %}<span class="badge-red">Do not contact</span>{% endif %}{% if c.hard_bounced %}<span class="badge-red">Bounced</span>{% endif %}{% if c.invalid %}<span class="badge-red">Invalid</span>{% endif %}{% if not c.email %}{% elif c.verified %}<span class="badge-green">Verified source</span>{% else %}<span class="badge-amber">Unverified</span>{% endif %}</td>
+        <td class="hidden sm:table-cell">{% if c.linkedin_url %}<a href="{{ c.linkedin_url }}" target="_blank" rel="noopener noreferrer" class="text-xs">{{ icon("external", "mr-0.5 inline h-3.5 w-3.5") }}Profile</a>{% endif %}</td>
         <td class="hidden max-w-xs truncate text-xs text-slate-500 lg:table-cell">{{ c.source_type }}{% if c.source_url %} · {{ c.source_url }}{% endif %}</td></tr>
     {% endfor %}</tbody></table></div>
   {% else %}<div class="p-5">{{ empty("No contacts", "Contacts come from published recruitment emails on job postings, or from your own imports.", None, None, "users") }}</div>{% endif %}

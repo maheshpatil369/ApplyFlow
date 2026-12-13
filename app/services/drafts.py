@@ -219,6 +219,8 @@ def create_draft(
     campaign_target_id: int | None = None,
     sequence: int = 1,
 ) -> EmailDraft:
+    if not contact.email:
+        raise DraftError("This contact has no email address. Add one on the contact page, or use the Message Studio.")
     rendered = render_draft_content(
         db,
         app,
@@ -510,6 +512,10 @@ def mark_sent(db: Session, draft: EmailDraft, gmail_id: str, thread_id: str, not
         app.resume_id = draft.resume_id if draft.attach_resume else app.resume_id
         app.next_followup_on = local_today() + timedelta(days=profile.followup_default_days)
         app.followup_status = "none"
+        from app.services.common import set_stage
+
+        if set_stage(db, app, "Applied", "application email sent", only_forward=True) and not app.application_method:
+            app.application_method = "Email"
         if app.job is not None and app.job.status not in ("Applied",):
             app.job.status = "Applied"
     else:

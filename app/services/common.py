@@ -58,6 +58,28 @@ def add_event(db: Session, app: Application, kind: str, detail: str = "", at: da
     db.add(ApplicationEvent(application_id=app.id, kind=kind, detail=detail, at=at or utcnow()))
 
 
+# Stages before the application has actually been submitted; automatic updates only move forward from these.
+PRE_APPLY_STAGES = ("Interested", "Saved", "Preparing Application")
+
+
+def set_stage(db: Session, app: Application, stage: str, reason: str = "", *, only_forward: bool = False) -> bool:
+    """Move an application to ``stage`` and record it in the timeline (status history).
+
+    ``only_forward``: used by automatic updates (marking applied, sending an email) so they never undo a stage
+    the user set by hand, e.g. an email sent while the application is at "Interview".
+    """
+    from app.models import APPLICATION_STAGES
+
+    if stage not in APPLICATION_STAGES or stage == app.stage:
+        return False
+    if only_forward and app.stage not in PRE_APPLY_STAGES:
+        return False
+    old = app.stage
+    app.stage = stage
+    add_event(db, app, "stage", f"{old} → {stage}" + (f" ({reason})" if reason else ""))
+    return True
+
+
 def tz() -> ZoneInfo:
     try:
         return ZoneInfo(get_settings().timezone)

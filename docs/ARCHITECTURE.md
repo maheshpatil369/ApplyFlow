@@ -35,10 +35,14 @@ tests/               pytest suite with saved fixtures (no network)
 | `UserProfile` | candidate profile, job preferences, sending settings (single row) | CHECK follow-up days 1–7, send cap 1–50 |
 | `JobSource` / `SourceRun` | adapter config, health, rate limit, robots policy; per-run counts and filter reasons | unique (adapter, url) |
 | `JobPosting` | normalised job, score + reasons, provenance, recruitment email + its source URL | **unique canonical_url**, indexed dedup_key/status/score |
-| `Contact` | recruiter contact with provenance, verified/DNC/bounced/invalid flags | unique email |
+| `Contact` | recruiter / referrer / alumni contact: provenance, verified/DNC/bounced/invalid flags, LinkedIn URL, relationship status, last contacted | unique email (nullable: LinkedIn-only contacts) |
+| `ContactJob` | contact ↔ job links (a person can be relevant to several jobs) | PK (contact, job) |
+| `OutreachMessage` | Message Studio text (kind, style, subject, body, contact, job), “sent by me” time; `is_template` rows are saved templates | indexed kind, contact, job |
+| `Interview` | interview round of an application: time, mode, status, notes, checklist (JSON) | indexed scheduled_at |
+| `InterviewQuestion` | practice question + your answer, generated or manual | — |
 | `ImportBatch` | CSV/XLSX/PDF import with mapping and results | — |
 | `Resume` / `ResumeSkill` | stored PDF (UUID filename, SHA-256, plus a database copy `file_data` used when the disk copy is gone), extracted text; parsed skills/projects/experience | unique stored filename; unique (resume, category, value) |
-| `Application` / `ApplicationEvent` | one application + full timeline | — |
+| `Application` / `ApplicationEvent` | one application (stage, method, resume, contact, dates) + full timeline; stage changes are `stage` events (status history) | indexed stage |
 | `EmailTemplate` | editable templates | unique name |
 | `EmailDraft` / `EmailDraftRevision` | the exact email to approve; history of edits | **unique idempotency_key**; stable RFC 822 Message-ID |
 | `EmailSendEvent` | every attempt: mode, result, Gmail IDs, attachment name/size/SHA-256, API status | — |
@@ -55,6 +59,9 @@ tests/               pytest suite with saved fixtures (no network)
 Additions to existing tables (all nullable or server-defaulted): `job_postings.company_id/department`, `contacts.company_id`,
 `applications.company_id`, `email_drafts.campaign_target_id/sequence/approved_content_hash`,
 `gmail_sync_state.auth_error/auth_error_at`, `user_profile.automation_opt_in/automation_emergency_stop`.
+Migration `0005`: `applications.stage/application_method`, `contacts.linkedin_url/relationship_status/last_contacted_at`
+and nullable `contacts.email`; stages and contact statuses are backfilled from existing data (applied/sent → Applied,
+do-not-contact → Do Not Contact, emailed → Message Sent, replied → Replied).
 
 ## Key flows
 
@@ -149,3 +156,34 @@ auto-reply after the send; opens are never tracked.
   `cli scheduler` for multi-worker setups.
 - **Gmail via REST (httpx)** rather than the Google client library: fewer dependencies, explicit error handling, and
   easy to mock with `httpx.MockTransport`.
+
+## Merging Job Alert into ApplyFlow (2026-12)
+
+The project previously had two apps: **Job Alert** (`job_alert.py`, a stdlib-only CLI that checks ~95 company job
+boards every 30 minutes and prints apply links + LinkedIn searches) and **ApplyFlow** (this web app). They were merged
+into ApplyFlow rather than placed side by side:
+
+| Job Alert feature | Where it lives now | Notes |
+|---|---|---|
+| Workday / Oracle / Amazon / Google fetchers | `app/sources/enterprise.py` adapters | Rewritten on `PoliteHttp`; robots.txt enforced (Job Alert didn't check it); Workday keeps the 4 s gap; Google limited to page 1 because its robots.txt disallows `page=` |
+| Greenhouse / Lever / Ashby / SmartRecruiters fetchers | already in ApplyFlow (`adapters.py`) | ApplyFlow's versions read full descriptions; Job Alert's were not ported |
+| `companies.json` directory, `find`, `add --url` | `app/sources/detect.py`, Sources → directory / “add from any job link” | the same file is read by both, so there is one list |
+| Role / experience / location filters | ApplyFlow profile + scoring (`scoring.py`) | ApplyFlow's filter set was a superset |
+| `people_links` (LinkedIn searches) | `app/services/referrals.py`, Referral Finder | extended from 3 to 5 categories; still links only |
+| 30-minute background checks | ApplyFlow scheduler (daily discovery + manual “Run all now”) | per-source rate limits instead of a global loop |
+| Desktop / ntfy / Telegram notifications, `alerts.html` | **not ported** | ApplyFlow uses in-app toasts and dashboard; `job_alert.py` still works for desktop pop-ups |
+
+Decisions:
+
+- **One contact table.** LinkedIn-only people are `Contact` rows with `email = NULL` (instead of a second “people”
+  table). Every email path checks for an address (`create_draft` raises `DraftError`), so a LinkedIn contact can never
+  be emailed by accident.
+- **Message Studio stores text, never sends.** LinkedIn messages are copied and sent by the user; “I sent this” only
+  records the fact and moves the contact's status forward (never backwards from Connected/Replied/Referral Received).
+  Emails still go through Email Studio's approval flow.
+- **Stages vs. email status.** `Application.stage` is the hiring pipeline; `email_status` stays the email lifecycle.
+  Automatic updates (mark applied, application email sent) only move an application out of the pre-apply stages, so
+  they never undo a stage set by hand.
+- **Interview questions are rule-based** (`interview_prep.py`): skills → question bank, resume projects, HR/fresher
+  banks, and company questions only from facts stored by Company Research. No AI key is needed.
+- `job_alert.py` is kept unchanged as an optional, standalone desktop tool for students who don't run the web app.
