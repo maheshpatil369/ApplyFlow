@@ -1,0 +1,167 @@
+{% extends "base.html" %}
+{% from "macros.html" import icon, empty, copy_btn %}
+{% block title %}Auto Apply{% endblock %}
+{% block crumbs %}Auto Apply{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Auto Apply</h1>
+    <p class="page-sub">The answers the ApplyFlow browser extension uses to fill application forms. Name, email, links, education and skills are the same ones used everywhere in ApplyFlow. Empty answers are never guessed — the extension leaves them for you.</p></div>
+  <a href="#connect" class="btn-primary">{{ icon("link", "h-4 w-4") }} Connect the extension</a>
+</div>
+
+<nav class="mb-4 flex flex-wrap gap-1 text-sm" aria-label="Sections">
+  {% for id, label in [("profile","Personal & professional"),("salary","Salary"),("preferences","Preferences"),("authorization","Work authorisation"),("resumes","Resumes"),("rules","Answer rules"),("connect","Extension"),("history","History")] %}
+  <a href="#{{ id }}" class="btn-ghost btn-sm">{{ label }}</a>{% endfor %}
+</nav>
+
+{% if suggestions %}
+<section class="card mb-6" aria-labelledby="sug">
+  <div class="card-header"><h2 id="sug">Found in your resume</h2><span class="text-xs text-slate-500">review before saving</span></div>
+  <ul class="divide-y divide-slate-200/70 text-sm">{% for s in suggestions %}
+    <li class="flex flex-wrap items-center gap-3 px-5 py-2.5"><span class="w-24 shrink-0 text-slate-500">{{ s.label }}</span><span class="min-w-0 flex-1 break-words font-medium">{{ s.value }}</span><span class="text-xs text-slate-400">from {{ s.source }}</span>
+      <form method="post" action="/auto-apply/use-suggestion"><input type="hidden" name="csrf_token" value="{{ csrf }}"><input type="hidden" name="key" value="{{ s.key }}"><button class="btn-secondary btn-sm">Use this</button></form></li>{% endfor %}</ul>
+</section>
+{% endif %}
+
+{% macro field_input(f) -%}
+{% set v = data.get(f.key, "") %}
+<div>
+  {% if f.kind == "list" %}
+  <fieldset><legend class="label">{{ f.label }}</legend><div class="flex flex-wrap gap-3 pt-1">{% for c in f.choices %}
+    <label class="flex items-center gap-2 text-sm"><input class="check" type="checkbox" name="{{ f.key }}" value="{{ c }}" {% if c in (v or []) %}checked{% endif %}> {{ c }}</label>{% endfor %}</div></fieldset>
+  {% else %}
+  <label class="label" for="aa-{{ f.key }}">{{ f.label }}</label>
+  {% if f.kind == "choice" %}
+  <select class="select" id="aa-{{ f.key }}" name="{{ f.key }}">{% for c in f.choices %}<option value="{{ c }}" {% if v == c %}selected{% endif %}>{{ c or "Not set" }}</option>{% endfor %}</select>
+  {% elif f.kind == "tristate" %}
+  <select class="select" id="aa-{{ f.key }}" name="{{ f.key }}"><option value="" {% if not v %}selected{% endif %}>Ask me</option><option value="yes" {% if v == 'yes' %}selected{% endif %}>Yes</option><option value="no" {% if v == 'no' %}selected{% endif %}>No</option></select>
+  {% else %}
+  <input class="input" id="aa-{{ f.key }}" name="{{ f.key }}" value="{{ v }}" type="{{ 'date' if f.kind == 'date' else 'text' }}" {% if f.kind == 'number' %}inputmode="decimal"{% endif %}>
+  {% endif %}
+  {% endif %}
+  {% if f.help %}<p class="help">{{ f.help }}</p>{% endif %}
+</div>
+{%- endmacro %}
+
+<form method="post" action="/auto-apply" class="space-y-6">
+  <input type="hidden" name="csrf_token" value="{{ csrf }}">
+  <input type="hidden" name="__lists" value="job_types,employment_types,work_modes">
+  <section class="card" id="profile" aria-labelledby="h-personal">
+    <div class="card-header"><h2 id="h-personal">A. Personal information</h2><span class="text-xs text-slate-500">also your ApplyFlow profile</span></div>
+    <div class="card-body grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <div><label class="label" for="aa-full_name">Full name</label><input class="input" id="aa-full_name" name="full_name" value="{{ p.full_name }}" autocomplete="name"></div>
+      <div><label class="label" for="aa-email">Email</label><input class="input" id="aa-email" type="email" name="contact_email" value="{{ p.contact_email }}" autocomplete="email"></div>
+      <div><label class="label" for="aa-phone">Phone</label><input class="input" id="aa-phone" type="tel" name="phone" value="{{ p.phone }}" autocomplete="tel"></div>
+      {% for f in fields if f.section == "personal" %}{{ field_input(f) }}{% endfor %}
+      <div><label class="label" for="aa-country">Country</label><input class="input" id="aa-country" name="country" value="{{ p.country }}"></div>
+    </div>
+  </section>
+  <section class="card" aria-labelledby="h-prof">
+    <div class="card-header"><h2 id="h-prof">B. Professional information</h2></div>
+    <div class="card-body grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      {% for f in fields if f.section == "professional" %}{{ field_input(f) }}{% endfor %}
+      <div><label class="label" for="aa-education">Education (summary)</label><input class="input" id="aa-education" name="education" value="{{ p.education }}"></div>
+      <div><label class="label" for="aa-gy">Graduation year</label><input class="input" id="aa-gy" name="graduation_year" inputmode="numeric" value="{{ p.graduation_year or '' }}"></div>
+      <div><label class="label" for="aa-li">LinkedIn</label><input class="input" id="aa-li" name="linkedin_url" value="{{ p.linkedin_url }}" placeholder="https://"></div>
+      <div><label class="label" for="aa-gh">GitHub</label><input class="input" id="aa-gh" name="github_url" value="{{ p.github_url }}" placeholder="https://"></div>
+      <div><label class="label" for="aa-pf">Portfolio</label><input class="input" id="aa-pf" name="portfolio_url" value="{{ p.portfolio_url }}" placeholder="https://"></div>
+      <div class="sm:col-span-2 lg:col-span-3"><label class="label" for="aa-skills">Technical skills (comma separated)</label><textarea class="textarea" id="aa-skills" name="skills" rows="2">{{ (p.skills or []) | join(", ") }}</textarea>
+        {% if facts.skill %}<p class="help">Also found in your resumes (used for skill checkboxes): {{ facts.skill[:25] | join(", ") }}</p>{% endif %}</div>
+    </div>
+  </section>
+  <section class="card" id="salary" aria-labelledby="h-sal">
+    <div class="card-header"><h2 id="h-sal">C. Salary preferences</h2></div>
+    <div class="card-body grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{% for f in fields if f.section == "salary" %}{{ field_input(f) }}{% endfor %}
+      <p class="help sm:col-span-2 lg:col-span-4">Expected-salary questions get your preferred figure (or the range option that contains it). Amounts are converted between monthly and annual, never between currencies.</p></div>
+  </section>
+  <section class="card" id="preferences" aria-labelledby="h-pref">
+    <div class="card-header"><h2 id="h-pref">D. Job preferences</h2></div>
+    <div class="card-body grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{% for f in fields if f.section == "preferences" %}{{ field_input(f) }}{% endfor %}
+      <fieldset><legend class="label">Work mode</legend><div class="flex flex-wrap gap-3 pt-1">{% for m in ["remote","hybrid","onsite"] %}
+        <label class="flex items-center gap-2 text-sm capitalize"><input class="check" type="checkbox" name="work_modes" value="{{ m }}" {% if m in (p.work_modes or []) %}checked{% endif %}> {{ m }}</label>{% endfor %}</div></fieldset>
+      <div class="sm:col-span-2"><label class="label" for="aa-locs">Preferred locations (comma separated)</label><input class="input" id="aa-locs" name="preferred_locations" value="{{ (p.preferred_locations or []) | join(', ') }}"></div>
+    </div>
+  </section>
+  <section class="card" id="authorization" aria-labelledby="h-auth">
+    <div class="card-header"><h2 id="h-auth">E. Work authorisation</h2><span class="text-xs text-slate-500">never guessed</span></div>
+    <div class="card-body grid gap-4 sm:grid-cols-2">{% for f in fields if f.section == "authorization" %}{{ field_input(f) }}{% endfor %}</div>
+  </section>
+  <section class="card" id="resumes" aria-labelledby="h-res">
+    <div class="card-header"><h2 id="h-res">Resumes</h2><a href="/resumes" class="text-sm">Manage resumes</a></div>
+    <div class="card-body">
+      {% if resumes %}
+      <label class="label" for="aa-defres">Default resume</label>
+      <select class="select max-w-md" id="aa-defres" name="default_resume_id"><option value="">Best match for each job</option>{% for r in resumes %}<option value="{{ r.id }}" {% if row.default_resume_id == r.id %}selected{% endif %}>{{ r.label }} ({{ r.attachment_filename }})</option>{% endfor %}</select>
+      <p class="help">For each job the extension recommends the best-matching resume (same scoring as the rest of ApplyFlow); you can change it in the extension before uploading.</p>
+      {% else %}{{ empty("No resumes yet", "Upload a PDF resume so the extension can attach it.", "/resumes", "Upload resume", "doc") }}{% endif %}
+    </div>
+  </section>
+  <div class="flex justify-end"><button class="btn-primary">Save answers</button></div>
+</form>
+
+<section class="card mt-6" id="rules" aria-labelledby="h-rules">
+  <div class="card-header"><h2 id="h-rules">F. Smart answer rules</h2><span class="text-xs text-slate-500">Yes / No / Ask me / custom text</span></div>
+  <form method="post" action="/auto-apply/rules">
+    <input type="hidden" name="csrf_token" value="{{ csrf }}">
+    <ul class="divide-y divide-slate-200/70">{% for r in rules %}
+      <li class="grid gap-2 px-5 py-3 sm:grid-cols-[1fr_9rem_1fr_auto] sm:items-center">
+        <div><p class="text-sm font-medium">{{ r.question }}</p>{% if r.patterns %}<p class="text-xs text-slate-500">Also: {{ r.patterns | join("; ") }}</p>{% endif %}</div>
+        <label class="sr-only" for="rule-{{ r.id }}">Answer to {{ r.question }}</label>
+        <select class="select" id="rule-{{ r.id }}" name="answer_{{ r.id }}">{% for a, l in [("ask","Ask me"),("yes","Yes"),("no","No"),("text","Custom text")] %}<option value="{{ a }}" {% if r.answer == a %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
+        <label class="sr-only" for="rule-t-{{ r.id }}">Custom text</label><input class="input" id="rule-t-{{ r.id }}" name="text_{{ r.id }}" value="{{ r.text_value }}" placeholder="Custom answer (optional)">
+        {% if not r.builtin %}<button class="btn-ghost btn-sm" form="del-rule-{{ r.id }}" aria-label="Delete rule">✕</button>{% else %}<span></span>{% endif %}
+      </li>{% endfor %}</ul>
+    <div class="grid gap-3 border-t border-slate-200/70 p-5 sm:grid-cols-2">
+      <div class="sm:col-span-2"><p class="label">Add your own question</p></div>
+      <div><label class="label" for="nq">Question</label><input class="input" id="nq" name="new_question" placeholder="e.g. Do you have a valid driving licence?"></div>
+      <div><label class="label" for="np">Other phrasings (separate with ;)</label><input class="input" id="np" name="new_patterns" placeholder="driving license; two-wheeler licence"></div>
+      <div><label class="label" for="na">Answer</label><select class="select" id="na" name="new_answer"><option value="ask">Ask me</option><option value="yes">Yes</option><option value="no">No</option><option value="text">Custom text</option></select></div>
+      <div><label class="label" for="nt">Custom text</label><input class="input" id="nt" name="new_text"></div>
+    </div>
+    <div class="flex justify-end border-t border-slate-200/70 p-4"><button class="btn-primary">Save rules</button></div>
+  </form>
+  {% for r in rules if not r.builtin %}<form id="del-rule-{{ r.id }}" method="post" action="/auto-apply/rules/{{ r.id }}/delete" data-confirm="Delete this rule?" class="hidden"><input type="hidden" name="csrf_token" value="{{ csrf }}"></form>{% endfor %}
+</section>
+
+<section class="card mt-6" id="connect" aria-labelledby="h-conn">
+  <div class="card-header"><h2 id="h-conn">Browser extension</h2></div>
+  <div class="card-body space-y-4 text-sm">
+    {% if new_token %}
+    <div class="alert-success"><div class="w-full"><p><strong>Connection code created.</strong> Paste it into the extension now — it is shown only once.</p>
+      <div class="mt-2 flex flex-wrap items-center gap-2"><code id="ext-token" class="break-all rounded bg-white/70 px-2 py-1 text-xs dark:bg-slate-900/60">{{ new_token }}</code>
+        <button type="button" class="btn-secondary btn-sm" data-copy-target="#ext-token">Copy</button></div></div></div>
+    {% endif %}
+    <ol class="list-decimal space-y-1 pl-5">
+      <li>Open <code>chrome://extensions</code>, turn on <strong>Developer mode</strong>, click <strong>Load unpacked</strong> and choose the <code>extension</code> folder of ApplyFlow.</li>
+      <li>Click the ApplyFlow icon, enter this address: <code id="srv">{{ server_url }}</code> <button type="button" class="btn-ghost btn-sm" data-copy-target="#srv">Copy</button></li>
+      <li>Create a connection code below and paste it. Chrome asks once for permission to reach this address.</li>
+    </ol>
+    <form method="post" action="/auto-apply/connect" class="flex flex-wrap items-end gap-2">
+      <input type="hidden" name="csrf_token" value="{{ csrf }}">
+      <div><label class="label" for="tl">Name this browser</label><input class="input" id="tl" name="label" value="Chrome" maxlength="100"></div>
+      <button class="btn-primary">Create connection code</button>
+    </form>
+    {% if tokens %}
+    <div class="table-wrap"><table class="table"><thead><tr><th>Browser</th><th>Created</th><th>Last used</th><th>Expires</th><th></th></tr></thead>
+      <tbody class="divide-y divide-slate-200/70">{% for t in tokens %}<tr><td>{{ t.label }}</td><td>{{ t.created_at | localdt }}</td><td>{{ t.last_used_at | localdt if t.last_used_at else "never" }}</td>
+        <td>{% if t.expires_at < now %}<span class="badge-red">expired</span>{% else %}{{ t.expires_at | localdate }}{% endif %}</td>
+        <td class="text-right"><form method="post" action="/auto-apply/tokens/{{ t.id }}/revoke" data-confirm="Disconnect this browser?"><input type="hidden" name="csrf_token" value="{{ csrf }}"><button class="btn-ghost btn-sm">Disconnect</button></form></td></tr>{% endfor %}</tbody></table></div>
+    {% endif %}
+    <p class="help">The extension never stores your password. It reads your answers and resumes with this code, fills the form in the page, and asks you before it submits. LinkedIn and other sites are never contacted by ApplyFlow itself.</p>
+  </div>
+</section>
+
+<section class="card mt-6" id="history" aria-labelledby="h-hist">
+  <div class="card-header"><h2 id="h-hist">Recent extension activity</h2><a href="/applications" class="text-sm">Applications</a></div>
+  {% if runs %}
+  <div class="table-wrap"><table class="table"><thead><tr><th>Job</th><th>Site</th><th>Status</th><th>Filled</th><th>Missing</th><th>When</th></tr></thead>
+    <tbody class="divide-y divide-slate-200/70">{% for r in runs %}<tr>
+      <td>{% if r.application_id %}<a href="/applications/{{ r.application_id }}">{{ r.job_title or "Untitled" }}</a>{% else %}{{ r.job_title or "Untitled" }}{% endif %}<div class="text-xs text-slate-500">{{ r.company }}</div></td>
+      <td class="text-xs">{% if r.url %}<a href="{{ r.url }}" target="_blank" rel="noopener noreferrer">{{ r.site }} ↗</a>{% else %}{{ r.site }}{% endif %}</td>
+      <td><span class="badge-{{ {'submitted':'green','failed':'red','verification_required':'amber','already_applied':'violet','ready_for_review':'blue'}.get(r.status, 'slate') }}">{{ r.status.replace('_', ' ') }}</span>{% if r.reference %}<div class="text-xs">ref {{ r.reference }}</div>{% endif %}</td>
+      <td>{{ r.filled_count }}/{{ r.field_count }}</td>
+      <td class="max-w-xs text-xs">{{ r.missing[:4] | join(", ") }}{% if r.missing | length > 4 %} +{{ r.missing | length - 4 }}{% endif %}{% if r.errors %}<div class="text-red-600">{{ r.errors[0] }}</div>{% endif %}</td>
+      <td class="text-xs">{{ r.updated_at | localdt }}</td></tr>{% endfor %}</tbody></table></div>
+  {% else %}<div class="p-5">{{ empty("No activity yet", "Open a job application form and click the ApplyFlow extension.", None, None, "briefcase") }}</div>{% endif %}
+</section>
+{% endblock %}

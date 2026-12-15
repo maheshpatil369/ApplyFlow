@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ApplyFlow Auto Apply</title>
+  <link rel="stylesheet" href="popup.css">
+  <script type="module" src="popup.js"></script>
+</head>
+<body>
+  <header class="top">
+    <img src="../assets/icon-32.png" alt="" width="20" height="20">
+    <strong>ApplyFlow</strong><span class="muted">Auto Apply</span>
+    <span class="spacer"></span>
+    <span id="conn" class="dot" title="Not connected"></span>
+  </header>
+
+  <section id="view-connect" hidden>
+    <h1>Connect to ApplyFlow</h1>
+    <p class="muted">In ApplyFlow open <b>Auto Apply → Browser extension</b>, create a connection code and paste it here.</p>
+    <form id="connect-form">
+      <label for="server">ApplyFlow address</label>
+      <input id="server" type="url" placeholder="https://your-applyflow.up.railway.app" required>
+      <label for="code">Connection code</label>
+      <input id="code" type="password" placeholder="afx_…" autocomplete="off" required>
+      <button class="primary" type="submit">Connect</button>
+    </form>
+    <p id="connect-error" class="error" role="alert"></p>
+  </section>
+
+  <section id="view-main" hidden>
+    <div class="row between">
+      <div class="min0"><div id="user" class="bold ellipsis"></div><div id="server-host" class="muted small ellipsis"></div></div>
+      <div class="row gap"><button id="open-dashboard" class="link">Dashboard</button><button id="disconnect" class="link">Disconnect</button></div>
+    </div>
+    <div class="card">
+      <div class="row between"><div class="min0"><div class="muted small">Current page</div><div id="site" class="bold ellipsis">—</div><div id="job" class="small ellipsis"></div></div>
+        <span id="app-status" class="badge">Not analysed</span></div>
+      <p id="already" class="warn small" hidden></p>
+      <button id="analyze" class="primary wide">Analyse &amp; autofill</button>
+      <p id="main-error" class="error" role="alert"></p>
+    </div>
+
+    <div id="results" hidden>
+      <div class="stats">
+        <div><b id="s-total">0</b><span>fields</span></div>
+        <div><b id="s-filled">0</b><span>completed</span></div>
+        <div><b id="s-suggested">0</b><span>to review</span></div>
+        <div><b id="s-missing">0</b><span>missing</span></div>
+      </div>
+      <div id="frames" class="warn small" hidden></div>
+
+      <div class="card">
+        <div class="row between"><b>Resume</b><span id="upload-status" class="small muted"></span></div>
+        <select id="resume" aria-label="Resume to upload"></select>
+        <div id="resume-reason" class="muted small"></div>
+        <button id="upload" class="secondary wide">Upload this resume</button>
+      </div>
+
+      <details id="review" open>
+        <summary><b>Review answers</b> <span id="review-count" class="muted small"></span></summary>
+        <div id="review-list"></div>
+        <button id="fill-reviewed" class="secondary wide">Fill accepted &amp; edited answers</button>
+      </details>
+
+      <div class="card" id="validation"></div>
+
+      <button id="next" class="secondary wide" hidden>Go to next step</button>
+
+      <div class="card submit-box">
+        <label class="check"><input type="checkbox" id="reviewed"> I have reviewed every answer on this application</label>
+        <button id="submit" class="danger wide" disabled>Submit application</button>
+        <p class="muted small">Only submits after your confirmation. CAPTCHA and verification codes must be completed by you on the page.</p>
+        <p id="submit-result" class="small" role="status"></p>
+      </div>
+    </div>
+  </section>
+</body>
+</html>

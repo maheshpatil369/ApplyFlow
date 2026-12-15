@@ -122,9 +122,11 @@ def create_app() -> FastAPI:
     from app.routers import (
         applications,
         auth,
+        auto_apply,
         campaigns,
         companies,
         contacts,
+        extension_api,
         followups,
         gmail_oauth,
         interviews,
@@ -147,6 +149,8 @@ def create_app() -> FastAPI:
     )
 
     for module in (
+        extension_api,
+        auto_apply,
         auth,
         overview,
         jobs,

@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Backend Engineer - Acme Labs</title>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"JobPosting","title":"Backend Engineer","hiringOrganization":{"@type":"Organization","name":"Acme Labs"},"description":"We use Python, Django, PostgreSQL and REST APIs."}</script>
+<style>body{font-family:sans-serif;max-width:720px;margin:2rem auto} .field{margin:12px 0} label{display:block}</style></head>
+<body>
+<h1>Backend Engineer</h1><p>Acme Labs · Pune</p>
+<form id="application_form" method="post" action="/submit" enctype="multipart/form-data">
+  <div class="field"><label for="first_name">First Name *</label><input id="first_name" name="job_application[first_name]" required></div>
+  <div class="field"><label for="last_name">Last Name *</label><input id="last_name" name="job_application[last_name]" required></div>
+  <div class="field"><label for="email">Email *</label><input id="email" type="email" name="job_application[email]" required></div>
+  <div class="field"><label for="phone">Phone</label><input id="phone" type="tel" name="job_application[phone]"></div>
+  <div class="field"><label for="loc">Current Location (City)</label><input id="loc" name="job_application[location]"></div>
+  <div class="field"><label for="li">LinkedIn Profile</label><input id="li" name="urls[LinkedIn]"></div>
+  <div class="field"><label for="auth">Are you legally authorized to work in India? *</label>
+    <select id="auth" name="q_auth" required><option value="">Select...</option><option>Yes</option><option>No</option></select></div>
+  <fieldset class="field"><legend>Will you now or in the future require visa sponsorship? *</legend>
+    <label><input type="radio" name="q_sponsor" value="1" required> Yes</label><label><input type="radio" name="q_sponsor" value="0"> No</label></fieldset>
+  <div class="field"><label for="ectc">Expected CTC (in LPA) *</label><input id="ectc" name="q_ectc" required></div>
+  <div class="field"><label for="cctc">Current CTC (per annum, INR)</label><input id="cctc" name="q_cctc"></div>
+  <div class="field"><label for="notice">Notice period *</label>
+    <select id="notice" name="q_notice" required><option value="">Select...</option><option>Immediate</option><option>15 days</option><option>30 days</option><option>60 days</option><option>90 days</option></select></div>
+  <fieldset class="field"><legend>Which of these technologies have you used?</legend>
+    <label><input type="checkbox" name="tech" value="python"> Python</label><label><input type="checkbox" name="tech" value="java"> Java</label>
+    <label><input type="checkbox" name="tech" value="react"> React</label><label><input type="checkbox" name="tech" value="go"> Go</label></fieldset>
+  <div class="field"><label for="licence">Do you have a valid driving licence?</label>
+    <select id="licence" name="q_licence"><option value="">Select...</option><option>Yes</option><option>No</option></select></div>
+  <div class="field"><label for="heard">How did you hear about us?</label><select id="heard" name="q_heard"><option value="">Select...</option><option>LinkedIn</option><option>Friend</option></select></div>
+  <div class="field"><label for="why">Why do you want to work at Acme?</label><textarea id="why" name="q_why"></textarea></div>
+  <div class="field"><label for="gender">Gender</label><select id="gender" name="eeo_gender"><option value="">Select...</option><option>Male</option><option>Female</option><option>Decline to self-identify</option></select></div>
+  <div class="field"><label for="resume">Resume/CV *</label><input id="resume" type="file" name="resume" accept=".pdf,.doc,.docx" required><span id="resume-name"></span></div>
+  <div class="field"><label><input type="checkbox" id="privacy" name="privacy" required> I agree to the privacy policy *</label></div>
+  <p id="already-filled-note"><label for="ref">Referral code (optional)</label><input id="ref" name="ref" value="KEEP-ME"></p>
+  <button type="submit" id="submit_app">Submit Application</button>
+</form>
+<script src="greenhouse.js"></script>
+</body></html>

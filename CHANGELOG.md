@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+### Added — Auto Apply page and Chrome extension
+- **Auto Apply** page (new sidebar entry after Applications): personal, professional, salary, job-preference and
+  work-authorisation answers, plus **Smart Answer Rules** (Yes / No / Ask me / custom text) for common questions and your
+  own. Name, email, phone, links, education, skills, locations and work modes are the existing profile fields, not copies.
+  Details found in your uploaded resume are offered as suggestions to review, never saved silently.
+- **Chrome extension** (`extension/`, Manifest V3): connects with a one-time code from the Auto Apply page (only a hash
+  is stored; revocable; 90-day expiry), reads the form, fills what it knows, lists everything else for review, uploads
+  the chosen ApplyFlow resume, ticks consent boxes only when you tick them in the popup, and submits only after you
+  confirm. An application is recorded as Applied only when the site confirms it; CAPTCHA/OTP pages are left to you.
+- Extension API under `/api/ext/*` (bearer token, rate limited) and migration `0007` (`auto_apply_settings`,
+  `answer_rules`, `extension_tokens`, `autofill_runs`).
+
 ### Added — Company directory from Excel, tracker, reminders, offline mode
 - **Excel company import** (Companies → Import Excel, or `python -m app.cli import-companies FILE…`): reads every sheet,
   recognises company, HR-contact, vacancy and application-tracker sheets by their headers, previews statistics and

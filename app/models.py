@@ -803,3 +803,77 @@ class SyncOp(Base):
     status: Mapped[str] = mapped_column(String(20), nullable=False)  # applied|merged|conflict|rejected
     result: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
     applied_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, nullable=False)
+
+
+# ---------------------------------------------------------------- Auto Apply (browser extension)
+
+ANSWER_CHOICES = ("yes", "no", "ask", "text")
+AUTOFILL_STATUSES = ("draft", "ready_for_review", "submitted", "failed", "verification_required", "already_applied")
+
+
+class AutoApplySettings(Base, TimestampMixin):
+    """Application-form answers that UserProfile doesn't already hold (address, salary, notice period, work
+    authorisation...). Name, email, phone, links, education, skills, locations and work modes stay in UserProfile:
+    the Auto Apply page edits those same columns, so there is one source of truth. Single row (id=1)."""
+
+    __tablename__ = "auto_apply_settings"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    data: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    default_resume_id: Mapped[int | None] = mapped_column(ForeignKey("resumes.id", ondelete="SET NULL"))
+
+    default_resume: Mapped[Resume | None] = relationship()
+
+
+class AnswerRule(Base, TimestampMixin):
+    """Your answer to a common application question ("Are you willing to relocate?"). ``ask`` means: never fill it,
+    always ask you. ``patterns`` are extra phrasings the extension should recognise."""
+
+    __tablename__ = "answer_rules"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    key: Mapped[str] = mapped_column(String(60), nullable=False, unique=True)
+    question: Mapped[str] = mapped_column(String(300), nullable=False)
+    patterns: Mapped[list[str]] = mapped_column(JSON, default=list)
+    answer: Mapped[str] = mapped_column(String(10), default="ask", nullable=False)
+    text_value: Mapped[str] = mapped_column(String(1000), default="", nullable=False)
+    builtin: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+
+
+class ExtensionToken(Base):
+    """A connection from the browser extension. Only a SHA-256 hash of the token is stored; the token itself is shown
+    once when you create it. Revoking it (or logging out from the extension) disconnects that browser."""
+
+    __tablename__ = "extension_tokens"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    token_hash: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+    label: Mapped[str] = mapped_column(String(100), default="", nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, nullable=False)
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime)
+    expires_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime)
+
+
+class AutofillRun(Base, TimestampMixin):
+    """One application form the extension worked on. ``submitted`` is only recorded after the extension saw the
+    site confirm the submission (``verified``); clicking the button alone is never enough."""
+
+    __tablename__ = "autofill_runs"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    client_run_id: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+    application_id: Mapped[int | None] = mapped_column(ForeignKey("applications.id", ondelete="SET NULL"), index=True)
+    resume_id: Mapped[int | None] = mapped_column(ForeignKey("resumes.id", ondelete="SET NULL"))
+    url: Mapped[str] = mapped_column(String(1500), default="", nullable=False)
+    site: Mapped[str] = mapped_column(String(200), default="", nullable=False)
+    company: Mapped[str] = mapped_column(String(200), default="", nullable=False)
+    job_title: Mapped[str] = mapped_column(String(300), default="", nullable=False)
+    status: Mapped[str] = mapped_column(String(30), default="draft", nullable=False, index=True)
+    filled_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    field_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    missing: Mapped[list[str]] = mapped_column(JSON, default=list)
+    errors: Mapped[list[str]] = mapped_column(JSON, default=list)
+    reference: Mapped[str] = mapped_column(String(200), default="", nullable=False)
+    verified: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    submitted_at: Mapped[datetime | None] = mapped_column(DateTime)
+
+    application: Mapped[Application | None] = relationship()
+    resume: Mapped[Resume | None] = relationship()
